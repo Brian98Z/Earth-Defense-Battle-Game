@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>地球守卫战 · 方屏战术原型</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="command-grid">
+        <div class="battlefield-card">
+          <div class="map-wrap" id="mapWrap">
+            <canvas id="battleCanvas" aria-label="南桥防线战术地图"></canvas>
+            <div id="sideMissionMarkers" aria-hidden="true"></div>
+            <div id="eventBanner" class="event-banner" role="status" hidden></div>
+            <aside id="squadHud" aria-label="作战编队与单位详情"></aside>
+            <details id="missionHud" open>
+              <summary title="展开或收起地图与任务"><h1>地球守卫战</h1></summary>
+              <div id="mapSummary">
+                <div class="mini-map-frame">
+                  <canvas id="miniMap" width="240" height="240" aria-label="全图兵力与当前视野"></canvas>
+                  <div id="mapZoom" role="group" aria-label="地图缩放">
+                    <button id="zoomIn" aria-label="放大地图">+</button>
+                    <button id="zoomOut" aria-label="缩小地图">−</button>
+                    <button id="overview">全图</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+            <div id="missionTools" role="group" aria-label="战场工具">
+              <button class="icon-button" id="logButton" title="战场日志" aria-label="战场日志" aria-controls="battleLog" aria-haspopup="dialog">
+                <span data-icon="log"></span>
+              </button>
+            </div>
+            <div id="aimBar" hidden>
+              <span id="aimText" role="status"></span><button id="cancelAim">取消</button>
+            </div>
+            <div id="unitCommands" role="group" aria-label="部队行动" hidden>
+              <button class="action-btn" id="moveButton" title="移动 (M)">
+                <span data-icon="move" data-icon-animated></span><b>移动</b>
+              </button>
+              <button class="action-btn" id="attackButton" title="攻击 / 治疗 (A)">
+                <span data-icon="attack" data-icon-animated></span><b>攻击</b>
+              </button>
+              <button
+                class="action-btn"
+                id="tacticButton"
+                aria-expanded="false"
+                aria-controls="tacticMenu"
+                title="策略 (T)"
+              >
+                <span data-icon="tactic" data-icon-animated></span><b>策略</b>
+              </button>
+              <section id="tacticMenu" aria-label="策略指令" hidden>
+                <strong id="orderCount"></strong>
+                <div id="tacticList"></div>
+                <p id="tacticHelp"></p>
+              </section>
+              <button class="action-btn" id="recoverButton" title="待命 (R)">
+                <span data-icon="recover" data-icon-animated></span><b>待命</b>
+              </button>
+              <button class="action-btn" id="exploreButton" title="探索残骸">
+                <span data-icon="search" data-icon-animated></span><b>探索</b>
+              </button>
+              <button class="action-btn end-turn" id="endTurnButton" title="结束回合 (空格)">
+                <span data-icon="end" data-icon-animated></span><b>结束回合</b>
+              </button>
+              <button id="hideCommands" aria-label="收起行动栏" title="收起行动栏 (Esc)">×</button>
+            </div>
+          </div>
+        </div>
+            <div class="mission-chip" id="turnChip" role="button" tabindex="0" aria-expanded="true" aria-label="折叠我方回合编队卡">
+              <span class="live-dot"></span><span id="phaseLabel">我方回合</span><b id="turnLabel">回合 01</b><span class="turn-chip-arrow" aria-hidden="true"></span>
+            </div>
+            <div id="soundMenu">
+              <button
+                class="icon-button"
+                id="soundButton"
+                title="声音设置"
+                aria-label="声音设置"
+                aria-expanded="false"
+                aria-controls="soundPanel"
+              >
+                <span data-icon="sound" data-icon-animated></span>
+              </button>
+              <section id="soundPanel" hidden aria-label="声音设置">
+                <strong id="scoreTitle">战场声音</strong>
+                <label
+                  >配音<input id="voiceVolume" type="range" value="90" /><output
+                    id="voiceVolumeLabel"
+                  ></output
+                ></label>
+                <label
+                  >音效<input id="effectVolume" type="range" value="35" /><output
+                    id="effectVolumeLabel"
+                  ></output
+                ></label>
+                <label
+                  >音乐<input id="musicVolume" type="range" value="26" /><output
+                    id="musicVolumeLabel"
+                  ></output
+                ></label>
+                <div>
+                  <button id="repeatVoice">重听剧情</button><button id="stopVoice">停播</button
+                  ><button id="muteAudio"></button>
+                </div>
+                <small id="audioNotice" role="status"></small>
+              </section>
+            </div>
+            <button class="icon-button" id="resetButton" title="重新开始当前关卡" aria-label="重新开始当前关卡">
+              <span data-icon="reset" data-icon-animated></span>
+            </button>
+          <div id="replayBar" hidden>
+            <strong id="replayStatus"></strong>
+            <button id="replaySpeed" title="切换敌军回放速度" aria-label="敌军回放速度，当前 1 倍">1×</button>
+            <button id="skipReplay">跳过</button>
+          </div>
+          <nav id="navigation" aria-label="地图视野" hidden>
+            <span>拖动地图</span>
+            <button id="locateUnit">部队</button>
+            <button id="locateBeacon">信标</button>
+            <button id="locateEvent" hidden>事件</button>
+          </nav>
+            <div class="battlefield-head">
+              <div>
+                <p class="eyebrow"><span id="mapRegion"></span> · <span id="mapScale"></span></p>
+                <h2 id="mapTitle">南桥防线</h2>
+              </div>
+              <small id="mapTarget"></small>
+            </div>
+            <section class="chapter-brief" aria-live="polite">
+              <strong id="chapter"></strong>
+              <p id="story"></p>
+            </section>
+            <aside class="intel-panel">
+              <div class="panel-section selected-unit" id="selectedPanel">
+                <div class="unit-title-row">
+                  <canvas id="unitAvatar" width="180" height="180"></canvas>
+                  <h3 id="unitName">先锋小队</h3>
+                  <span class="status-pill" id="unitStatus"></span>
+                </div>
+                <div class="stat-grid">
+                  <div>
+                    <span>血量</span><strong id="hpValue"></strong>
+                    <div class="meter"><i id="hpMeter"></i></div>
+                  </div>
+                  <div>
+                    <span>弹药</span><strong id="ammoValue"></strong>
+                    <div class="meter amber"><i id="ammoMeter"></i></div>
+                  </div>
+                  <div>
+                    <span>精力</span><strong id="energyValue"></strong>
+                    <div class="meter energy"><i id="energyMeter"></i></div>
+                  </div>
+                </div>
+                <details class="unit-details">
+                  <summary>单位详情</summary>
+                  <div class="unit-subline" id="unitSubline">
+                    <span>移动 <strong id="detailMove"></strong></span>
+                    <span>射程 <strong id="detailRange"></strong></span>
+                    <span>攻击 <strong id="detailAttack"></strong></span>
+                    <span>防御 <strong id="detailDefense"></strong></span>
+                  </div>
+                  <p id="unitRole"></p>
+                  <div class="unit-skill"><b id="unitAbility"></b><span id="unitTrait"></span></div>
+                  <div class="stat-grid">
+                    <div>
+                      <span>士气</span><strong id="moraleValue"></strong>
+                      <div class="meter cyan"><i id="moraleMeter"></i></div>
+                    </div>
+                    <div>
+                      <span>疲劳</span><strong id="fatigueValue"></strong>
+                      <div class="meter fatigue"><i id="fatigueMeter"></i></div>
+                    </div>
+                  </div>
+                  <div class="unit-cost">精力消耗（移动 / 攻击）<strong id="cost"></strong></div>
+                </details>
+              </div>
+
+              <div class="panel-section roster-section" id="rosterPanel">
+                <div class="section-kicker">
+                  <span>作战编队</span><span id="rosterCount">3 / 3</span>
+                  <button id="nextUnit" title="切换到下一支可行动部队 (N)">下一队</button>
+                </div>
+                <div id="rosterList" class="roster-list"></div>
+                <p id="losses" role="status" hidden></p>
+                <div class="context-readout" aria-live="polite">
+                  <div>
+                    <strong id="ground"></strong>
+                    <small id="mapCoords"></small>
+                    <strong id="readoutTitle">选择一支部队开始行动</strong
+                    ><small id="readoutText"
+                      >我方单位可移动、攻击或使用战术。移动后仍能攻击时自动显示射程。</small
+                    >
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel-section mission-section">
+                <section id="sideMissionPanel" data-side-mission="bridge-blackbox" hidden>
+                  <b id="sideMissionTitle">桥下黑匣子</b>
+                  <p id="sideMissionProgress"></p>
+                  <small id="sideMissionStatus"></small>
+                </section>
+                <details>
+                  <summary>任务目标 <span id="levelName"></span></summary>
+                  <p id="missionText"></p>
+                </details>
+                <div class="objective-row" id="beaconGoal">
+                  <span class="objective-check" id="objectiveCheck">○</span
+                  ><span>控制信标区 <b id="objectiveProgress">0 / 1</b></span>
+                </div>
+                <div class="objective-row">
+                  <span class="objective-check" id="enemyCheck">○</span
+                  ><span>击退入侵军 <b id="enemyProgress">0 / 3</b></span>
+                </div>
+              </div>
+            </aside>
+      </section>
+    </main>
+    <dialog id="ending" aria-labelledby="chapter">
+      <div class="ending-signal" aria-hidden="true">
+        <svg viewBox="0 0 64 64" role="presentation">
+          <circle class="ending-ring" cx="32" cy="32" r="25" />
+          <path class="ending-mark" d="M19 19 45 45M45 19 19 45" />
+        </svg>
+      </div>
+      <p id="epilogue">
+        “我是林岚，最后一辆校车已经到站。”许澄按住通话键：“这回怎么知道是你？”话筒那头，满车孩子抢着喊：“我们到家啦！”
+      </p>
+      <form method="dialog">
+        <button type="button" id="replay">重新开始战役</button>
+        <button>查看战场</button>
+      </form>
+    </dialog>
+    <dialog id="battleLog" class="event-log" aria-labelledby="logTitle">
+      <form method="dialog">
+        <h2 id="logTitle">战场记录</h2>
+        <button class="icon-button" aria-label="关闭战场记录" autofocus>×</button>
+      </form>
+      <div id="logList" class="log-list" tabindex="0"></div>
+    </dialog>
+    <audio id="radioVoice"></audio>
+    <audio id="defenseMusic" src="generated/defense.mp3" preload="metadata" loop></audio>
+    <audio id="invasionMusic" src="generated/invasion.mp3" preload="metadata" loop></audio>
+    <audio id="finaleMusic" src="generated/finale.mp3" preload="none" loop></audio>
+    <script src="audio.js"></script>
+    <script src="miniatures.js"></script>
+    <script src="relief.js"></script>
+    <script src="effects.js"></script>
+    <script src="tactic-fx.js"></script>
+    <script src="side-ops.js"></script>
+    <script src="tactics.js"></script>
+    <script src="icons.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

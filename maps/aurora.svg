@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 800" width="1280" height="1280">
+  <title>城市南桥</title>
+  <desc>晨曦中的八乘八城市街区。两座平行桥梁跨越东西向河道，校车正驶往南岸。</desc>
+  <defs>
+    <linearGradient id="ground" x1="1" y1="0" x2=".1" y2="1">
+      <stop stop-color="#627b8a"/><stop offset=".46" stop-color="#4b6273"/><stop offset="1" stop-color="#344858"/>
+    </linearGradient>
+    <linearGradient id="water" x1=".08" y1="1" x2=".9" y2="0">
+      <stop stop-color="#132d44"/><stop offset=".44" stop-color="#214863"/><stop offset="1" stop-color="#3c6c81"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="1" y1="0" x2="0" y2="1">
+      <stop stop-color="#91a8b1"/><stop offset="1" stop-color="#597382"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#304b62"/><stop offset="1" stop-color="#587989"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="1" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffddbf" stop-opacity=".18"/><stop offset=".54" stop-color="#b1c4d1" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="pavers" width="16" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 0H16M0 6H16M4 0V6M12 6V12" fill="none" stroke="#d3e2e6" stroke-width=".65" opacity=".23"/>
+    </pattern>
+    <pattern id="ripples" width="141" height="44" patternUnits="userSpaceOnUse">
+      <path d="M5 9h29m8 0h11m18 22h37m-27 4h14m17 -16h20M24 36h21" fill="none" stroke="#8bbfcf" stroke-width="1.25" opacity=".28" stroke-linecap="round"/>
+    </pattern>
+    <pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse">
+      <path d="M0 100V0H100" fill="none" stroke="#b6ceda" stroke-width="1.4" opacity=".24"/>
+    </pattern>
+    <g id="lamp">
+      <path d="M2 -2l-8 7" stroke="#203443" stroke-width="2" opacity=".65"/>
+      <circle r="7" fill="#ffc381" opacity=".12"/>
+      <circle r="3.4" fill="#ffcd8a" opacity=".34"/>
+      <circle r="1.7" fill="#ffe4b5"/>
+    </g>
+    <g id="crosswalk" fill="#cdd9d9" opacity=".77">
+      <path d="M-12 -5h3v10h-3zm7 0h3v10h-3zm7 0h3v10h-3zm7 0h3v10h-3z"/>
+    </g>
+    <path id="streets" d="M50 -5V376M750 -5V376M-5 52H181M512 52H805M50 250H750M-5 354H286M514 354H805M367 250V543Q367 556 380 567L391 578Q400 587 400 599V750M433 250V543Q433 556 420 567L409 578Q400 587 400 599M50 516V805M750 516V805M-5 750H805"/>
+    <path id="alleys" d="M95 99H295M100 99V220M195 204H304M200 215V250M510 101H702V211H750M600 100V198H699M549 205V250M200 250V348H286M549 250V347H514M50 616H194M100 554V704H200M200 593V700M600 594V707H750M700 552V750M50 695H100M100 704V750"/>
+    <g id="lot">
+      <rect x="5" y="6" width="90" height="88" rx="6" fill="#59707e"/>
+      <rect x="5" y="6" width="90" height="88" rx="6" fill="url(#pavers)" stroke="#849aa2" stroke-width="1"/>
+      <path d="M10 87h26m53 -75v18m0 6v12" fill="none" stroke="#adb8bc" opacity=".5"/>
+    </g>
+    <g id="block">
+      <path d="M1 5h39v36L15 53H-13V19Z" fill="#172a3c" opacity=".37"/>
+      <path d="M0 0h44v32l-8 12H-8V12Z" fill="#243b4e" stroke="#263d4e" stroke-width="1.5"/>
+      <path d="M0 0h44v32H0z" fill="url(#roof)"/>
+      <path d="M0 0h44M43 1v31M0 32h44" fill="none" stroke="#a6bdc4" opacity=".72"/>
+      <path d="M0 2l-8 10v30l8 -10z" fill="#435b6c"/>
+      <path d="M3 35h34M-2 40h34" stroke="#627b88" stroke-width="2"/>
+      <path d="M3 35h4m6 0h4m10 0h4m-15 5h4m8 0h4" stroke="#f5c889" stroke-width="2.3"/>
+      <path d="M4 5h35v22H4z" fill="none" stroke="#405d70" opacity=".75"/>
+      <path d="M26 7h11v10H26zM8 19h8v6H8z" fill="#496574"/>
+      <path d="M27 8h9m-9 3h9M9 20h6" stroke="#b0c2c3" opacity=".74"/>
+    </g>
+    <g id="annex">
+      <path d="M0 0h30v20l-5 7H-6V7Z" fill="#294253"/>
+      <path d="M0 0h30v20H0z" fill="#8195a0" stroke="#a1b2ba"/>
+      <path d="M3 3h24v13H3z" fill="#566d7d"/>
+      <path d="M6 6h18m-18 4h18" stroke="#98aeb9" opacity=".55"/>
+      <path d="M-1 23h4m5 0h4m5 0h4" stroke="#f1bd7b" stroke-width="2"/>
+    </g>
+    <g id="apartments">
+      <use xlink:href="#lot"/>
+      <use xlink:href="#annex" transform="translate(63 17) scale(.78 1.2)"/>
+      <use xlink:href="#block" transform="translate(20 18) scale(.92 .9)"/>
+      <use xlink:href="#block" transform="translate(45 55) scale(.94 .76)"/>
+      <path d="M16 70h15m-15 4h12m-12 4h12" stroke="#b6c2c3" opacity=".5"/>
+    </g>
+    <g id="offices">
+      <use xlink:href="#lot"/>
+      <use xlink:href="#block" transform="translate(26 15) scale(1.42 1.18)"/>
+      <use xlink:href="#annex" transform="translate(21 62) scale(1.06 .86)"/>
+      <path d="M62 78h24m-24 6h24m-19 -11v16m6 -16v16m6 -16v16" stroke="#b6c2c3" opacity=".54"/>
+    </g>
+    <g id="shops">
+      <use xlink:href="#lot"/>
+      <use xlink:href="#annex" transform="translate(18 15) scale(1.96 .78)"/>
+      <use xlink:href="#annex" transform="translate(17 42) scale(.86 1.32)"/>
+      <use xlink:href="#block" transform="translate(54 43) scale(.78 1.06)"/>
+      <path d="M14 83h28" stroke="#d6bc96" stroke-width="2" opacity=".5"/>
+    </g>
+    <g id="tower">
+      <path d="M0 12h54v47L38 78H-13V28Z" fill="#1b3042" opacity=".46"/>
+      <path d="M1 2h53v43L36 68h-52V25Z" fill="url(#glass)" stroke="#243e50" stroke-width="1.5"/>
+      <path d="M0 0h55v44H0z" fill="url(#roof)" stroke="#b7c6ca" stroke-width="1.5"/>
+      <path d="M0 0l-16 25v43L0 44Z" fill="#314b61"/>
+      <path d="M2 49h46M-2 56h44M-8 63h44M-4 12v34m-5 -26v34m-5 -24v31" fill="none" stroke="#7394a2" stroke-width="2" opacity=".77"/>
+      <path d="M7 49h6m9 0h6m8 0h6M-1 56h6m9 0h6m13 0h6M5 63h6m11 0h6" fill="none" stroke="#ffd397" stroke-width="2.7"/>
+      <rect x="4" y="4" width="47" height="36" fill="#627d8d" stroke="#476476"/>
+      <path d="M5 4h46v36" fill="none" stroke="#a7bbc1"/>
+    </g>
+    <g id="vents" fill="#435f72" stroke="#b0c1c5" stroke-width=".8">
+      <rect x="8" y="8" width="23" height="11"/><rect x="34" y="8" width="12" height="11"/>
+      <path d="M10 11h18m-18 4h18m8 -4h8m-8 4h8"/>
+    </g>
+    <g id="deck">
+      <path d="M-26 397v107M26 397v107" stroke="#132b3c" stroke-width="7" opacity=".64"/>
+      <path d="M-23 389h46v122h-46z" fill="#738b98" stroke="#233c50" stroke-width="1.5"/>
+      <path d="M-16 389h32v122h-32z" fill="#344c60"/>
+      <path d="M-22 389v122m44 -122v122M-16 406h32m-32 36h32m-32 42h32m-32 10h32" fill="none" stroke="#182f41" opacity=".72"/>
+      <path d="M-20 389v122m40 -122v122" fill="none" stroke="#a7bec4" stroke-width="1.5"/>
+      <path d="M0 390v120" stroke="#dfbc85" stroke-width="1.3" stroke-dasharray="6 7"/>
+      <path d="M-23 404h6m34 0h6m-46 28h6m34 0h6m-46 34h6m34 0h6m-46 29h6m34 0h6" fill="none" stroke="#b6cacf" stroke-width="3.2"/>
+      <use xlink:href="#lamp" x="-20" y="407"/><use xlink:href="#lamp" x="20" y="431"/>
+      <use xlink:href="#lamp" x="-20" y="466"/><use xlink:href="#lamp" x="20" y="495"/>
+    </g>
+    <g id="bus">
+      <rect x="-7" y="-13" width="17" height="34" rx="4" fill="#152b3f" opacity=".6"/>
+      <path d="M-9 -10h3v6h-3zm15 0h3v6H6zM-9 8h3v6h-3zm15 0h3v6H6z" fill="#142433"/>
+      <rect x="-7.5" y="-17" width="15" height="34" rx="3" fill="#e9a548" stroke="#754f32" stroke-width="1.3"/>
+      <path d="M-5 -15h10v4H-5zM-5 9h10v4H-5zM-6 -8h2v14h-2zm10 0h2v14H4z" fill="#324e60"/>
+      <rect x="-3" y="-9" width="6" height="17" rx="1" fill="#ffd48a"/>
+      <path d="M-2 -5h4m-4 7h4" stroke="#a9783d" stroke-width="1.3"/>
+      <path d="M-5 16h3m4 0h3" stroke="#fff2bb" stroke-width="1.6"/>
+      <path d="M-5 -16h2m6 0h2" stroke="#f37b68" stroke-width="1.4"/>
+    </g>
+  </defs>
+
+  <!-- Asphalt network, block-side lanes and separate pedestrian plazas. -->
+  <rect width="800" height="800" fill="url(#ground)"/>
+  <rect width="800" height="800" fill="url(#pavers)" opacity=".42"/>
+  <path d="M1 12h28m46 4h98v69H74M513 14h210v19H513zM77 273h110v63H77zM214 269h128v25H214zM462 268h72v27h-72zM571 273h154v63H571zM75 625h107v59H75zM615 622h74v63h-74zM521 771h164v28H521z" fill="#758897" opacity=".76"/>
+  <path d="M78 278h103v52H78zM585 279h125v46H585zM83 631h88v47H83zM622 631h59v47h-59z" fill="url(#pavers)" stroke="#9daeb6" stroke-width="1"/>
+  <path d="M87 319h80m420 -23h121m-121 18h121M94 643h69m-69 23h69M629 644h44m-44 20h44" stroke="#404f60" stroke-width="2" opacity=".58"/>
+  <path d="M96 314v10m60 -10v10m456 -34v31m30 -31v31m30 -31v31m-567 317v26m12 -26v26m12 -26v26m12 -26v26m12 -26v26" stroke="#b6c4c6" opacity=".5"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#alleys" stroke="#879ba6" stroke-width="13"/>
+    <use xlink:href="#alleys" stroke="#465c6e" stroke-width="9"/>
+    <use xlink:href="#streets" stroke="#8298a4" stroke-width="36"/>
+    <use xlink:href="#streets" stroke="#293e51" stroke-width="29"/>
+    <use xlink:href="#streets" stroke="#405468" stroke-width="25"/>
+    <path d="M50 0v31m0 45v151m0 45v63M750 0v29m0 48v151m0 46v62M0 52h30m44 0h103m343 0h206m49 0h25M77 250h266m48 0h18m48 0h267M367 273v106m66 -106v106M0 354h29m46 0h211m228 0h212m49 0h25M50 527v197m700 -197v197M367 519v24q0 13 13 24l11 11q9 9 9 21v126M433 519v24q0 13 -13 24l-11 11M0 750h25m50 0h301m48 0h302m48 0h26M50 775v25m700 -25v25" stroke="#d7bd92" stroke-width="1.35" stroke-dasharray="8 7" opacity=".7"/>
+  </g>
+
+  <!-- Mid-rise footprints follow T tiles only. -->
+  <use xlink:href="#offices" x="200" y="0"/><use xlink:href="#apartments" x="300" y="0"/><use xlink:href="#shops" x="400" y="0"/>
+  <use xlink:href="#apartments" x="100" y="100"/><use xlink:href="#offices" x="200" y="100"/>
+  <use xlink:href="#shops" x="500" y="100"/><use xlink:href="#offices" x="600" y="100"/>
+  <use xlink:href="#shops" transform="translate(104 201) scale(.92 .37)"/><use xlink:href="#apartments" transform="translate(603 202) scale(.91 .36)"/>
+  <use xlink:href="#offices" x="100" y="500"/><use xlink:href="#apartments" x="200" y="500"/>
+  <use xlink:href="#apartments" x="500" y="500"/><use xlink:href="#shops" x="600" y="500"/>
+  <use xlink:href="#shops" x="200" y="600"/><use xlink:href="#offices" transform="translate(300 600) scale(.80 1)"/>
+  <use xlink:href="#apartments" transform="translate(420 600) scale(.8 1)"/><use xlink:href="#offices" x="500" y="600"/>
+
+  <!-- Four stepped high-rise roofs. The river approaches pass between the lower towers. -->
+  <use xlink:href="#lot" x="300" y="100"/><use xlink:href="#lot" x="400" y="100"/>
+  <g transform="translate(330 112) scale(1.06 1.03)">
+    <use xlink:href="#tower"/><use xlink:href="#vents"/>
+    <path d="M10 24h34v11H10z" fill="#364e66"/>
+    <path d="M13 26h28m-28 4h28m-20 -6v11m9 -11v11" stroke="#8bb1bc" stroke-width=".9"/>
+  </g>
+  <g transform="translate(429 109) scale(1.02 1.16)">
+    <use xlink:href="#tower"/>
+    <rect x="10" y="8" width="35" height="28" rx="2" fill="#495f71" stroke="#809ba8"/>
+    <circle cx="27.5" cy="22" r="10" fill="none" stroke="#c1cbd0" stroke-width="1.1"/>
+    <path d="M24 17v10m7 -10v10m-7 -5h7" stroke="#d0d7d5" stroke-width="1.4"/>
+    <circle cx="5" cy="5" r="1.5" fill="#ffbc81"/><circle cx="50" cy="39" r="1.5" fill="#ffbc81"/>
+  </g>
+  <path d="M303 311h44v73h-44zM454 311h41v73h-41z" fill="url(#pavers)" stroke="#859da6"/>
+  <g transform="translate(316 313) scale(.54 .96)">
+    <use xlink:href="#tower"/><use xlink:href="#vents" y="12"/>
+  </g>
+  <g transform="translate(465 309) scale(.53 1.06)">
+    <use xlink:href="#tower"/><use xlink:href="#vents"/>
+    <path d="M12 27h29m-29 5h29" stroke="#d2bda0" stroke-width="2"/>
+  </g>
+
+  <!-- Stone embankments and the east-west channel. -->
+  <path d="M0 377h800v23H0zm0 123h800v20H0z" fill="#718895"/>
+  <path d="M0 377h800v23H0zm0 123h800v20H0z" fill="url(#pavers)"/>
+  <rect y="400" width="800" height="100" fill="url(#water)"/>
+  <rect y="400" width="800" height="100" fill="url(#ripples)"/>
+  <path d="M0 400h800v6H0zM0 494h800v6H0z" fill="#132e43" opacity=".64"/>
+  <path d="M0 399h800m-800 102h800" stroke="#a7b7bc" stroke-width="2"/>
+  <path d="M0 387h344m46 0h20m46 0h344M0 512h344m46 0h20m46 0h344" stroke="#354e61" stroke-width="2.5"/>
+  <path d="M0 387h344m46 0h20m46 0h344M0 512h344m46 0h20m46 0h344" stroke="#a2b6be" stroke-width="3" stroke-dasharray="1.5 16"/>
+  <path d="M0 412h90m78 0h47m285 0h87m129 0h84M19 490h86m82 0h54m247 0h115m62 0h85" stroke="#79a9ba" opacity=".4" fill="none"/>
+  <path d="M94 397h45v7h-12v17H99v-17h-5zM651 503h-44v-7h12v-14h26v14h6z" fill="#4f697b" stroke="#304d60"/>
+  <path d="M102 409h22m-22 4h22m498 73h20m-20 4h20" stroke="#a8bbc0" opacity=".6"/>
+  <path d="M158 401v19m83 -19v12m298 -13v17m146 81v-19m-447 20v-15m-98 15v-20" fill="none" stroke="#d3aa7c" stroke-width="4" stroke-dasharray="2 3" opacity=".36"/>
+  <path d="M349 374h36v20h-36zM415 374h36v20h-36zM349 506h36v17h-36zM415 506h36v17h-36z" fill="#8298a4"/>
+  <path d="M354.5 374h25v20h-25zM420.5 374h25v20h-25zM354.5 506h25v17h-25zM420.5 506h25v17h-25z" fill="#405468"/>
+  <use xlink:href="#deck" x="367"/><use xlink:href="#deck" x="433"/>
+
+  <!-- Crossings, lamps and the evacuation buses stay subordinate to game markers. -->
+  <g>
+    <use xlink:href="#crosswalk" x="50" y="77"/><use xlink:href="#crosswalk" x="750" y="77"/>
+    <use xlink:href="#crosswalk" x="50" y="224"/><use xlink:href="#crosswalk" x="750" y="224"/>
+    <use xlink:href="#crosswalk" transform="translate(77 250) rotate(90)"/><use xlink:href="#crosswalk" transform="translate(723 250) rotate(90)"/>
+    <use xlink:href="#crosswalk" x="367" y="277"/><use xlink:href="#crosswalk" x="433" y="277"/>
+    <use xlink:href="#crosswalk" x="367" y="376"/><use xlink:href="#crosswalk" x="433" y="376"/>
+    <use xlink:href="#crosswalk" x="367" y="526"/><use xlink:href="#crosswalk" x="433" y="526"/>
+    <use xlink:href="#crosswalk" x="50" y="724"/><use xlink:href="#crosswalk" x="400" y="724"/><use xlink:href="#crosswalk" x="750" y="724"/>
+    <use xlink:href="#crosswalk" transform="translate(376 750) rotate(90)"/><use xlink:href="#crosswalk" transform="translate(424 750) rotate(90)"/>
+  </g>
+  <g>
+    <use xlink:href="#lamp" x="69" y="31"/><use xlink:href="#lamp" x="130" y="71"/><use xlink:href="#lamp" x="575" y="72"/><use xlink:href="#lamp" x="730" y="33"/>
+    <use xlink:href="#lamp" x="31" y="136"/><use xlink:href="#lamp" x="69" y="228"/><use xlink:href="#lamp" x="312" y="270"/><use xlink:href="#lamp" x="480" y="230"/><use xlink:href="#lamp" x="731" y="228"/><use xlink:href="#lamp" x="770" y="161"/>
+    <use xlink:href="#lamp" x="158" y="385"/><use xlink:href="#lamp" x="241" y="385"/><use xlink:href="#lamp" x="539" y="385"/><use xlink:href="#lamp" x="685" y="385"/>
+    <use xlink:href="#lamp" x="140" y="514"/><use xlink:href="#lamp" x="238" y="514"/><use xlink:href="#lamp" x="539" y="514"/><use xlink:href="#lamp" x="685" y="514"/>
+    <use xlink:href="#lamp" x="69" y="618"/><use xlink:href="#lamp" x="730" y="640"/><use xlink:href="#lamp" x="149" y="770"/><use xlink:href="#lamp" x="349" y="730"/><use xlink:href="#lamp" x="450" y="770"/><use xlink:href="#lamp" x="647" y="770"/>
+  </g>
+  <use xlink:href="#bus" transform="translate(359 454) scale(.79 .85)"/>
+  <use xlink:href="#bus" transform="translate(424 551) rotate(30) scale(.79 .85)"/>
+  <rect width="800" height="800" fill="url(#mist)"/>
+  <rect width="800" height="800" fill="url(#grid)"/>
+</svg>
