@@ -5,18 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>地球守卫战 · 方屏战术原型</title>
     <link rel="stylesheet" href="styles.css" />
+    <script src="map-art.js"></script>
   </head>
   <body>
+    <div id="loadingScreen" aria-hidden="true">
+      <img src="loading.svg" alt="" />
+    </div>
     <main class="app-shell">
       <section class="command-grid">
         <div class="battlefield-card">
           <div class="map-wrap" id="mapWrap">
             <canvas id="battleCanvas" aria-label="南桥防线战术地图"></canvas>
+            <img id="canvasMirrorBg" alt="" aria-hidden="true" />
+            <img id="canvasMirror" alt="" aria-hidden="true" />
+            <svg id="battleFx" class="battle-fx" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div id="battleFxLabels" class="battle-fx-labels" aria-hidden="true"></div>
             <div id="sideMissionMarkers" aria-hidden="true"></div>
+
             <div id="eventBanner" class="event-banner" role="status" hidden></div>
             <aside id="squadHud" aria-label="作战编队与单位详情"></aside>
             <details id="missionHud" open>
               <summary title="展开或收起地图与任务"><h1>地球守卫战</h1></summary>
+              <div id="missionCardBody">
               <div id="mapSummary">
                 <div class="mini-map-frame">
                   <canvas id="miniMap" width="240" height="240" aria-label="全图兵力与当前视野"></canvas>
@@ -27,10 +37,18 @@
                   </div>
                 </div>
               </div>
+              <button id="missionInfoButton" class="mission-info-btn" type="button">任务目标</button>
+              </div>
             </details>
             <div id="missionTools" role="group" aria-label="战场工具">
+              <button class="icon-button" id="miniMapToggle" title="地图与任务" aria-label="地图与任务" aria-controls="missionHud" aria-expanded="true">
+                <span data-icon="map"></span>
+              </button>
               <button class="icon-button" id="logButton" title="战场日志" aria-label="战场日志" aria-controls="battleLog" aria-haspopup="dialog">
                 <span data-icon="log"></span>
+              </button>
+              <button class="icon-button" id="saveButton" title="保存当前关卡" aria-label="保存当前关卡">
+                <span data-icon="save"></span>
               </button>
             </div>
             <div id="aimBar" hidden>
@@ -85,6 +103,13 @@
                 <span data-icon="sound" data-icon-animated></span>
               </button>
               <section id="soundPanel" hidden aria-label="声音设置">
+                <button
+                  class="icon-button close-icon sound-close"
+                  id="soundClose"
+                  type="button"
+                  title="关闭声音设置"
+                  aria-label="关闭声音设置"
+                >×</button>
                 <strong id="scoreTitle">战场声音</strong>
                 <label
                   >配音<input id="voiceVolume" type="range" value="90" /><output
@@ -125,14 +150,16 @@
             <div class="battlefield-head">
               <div>
                 <p class="eyebrow"><span id="mapRegion"></span> · <span id="mapScale"></span></p>
-                <h2 id="mapTitle">南桥防线</h2>
+                <h2 id="mapTitle">南桥防线</h2><small id="mapTarget"></small>
               </div>
-              <small id="mapTarget"></small>
             </div>
             <section class="chapter-brief" aria-live="polite">
               <strong id="chapter"></strong>
               <p id="story"></p>
+              <button class="brief-save" id="briefSaveButton" type="button">保存关卡</button>
+              <button class="brief-dismiss" id="briefDismiss" type="button">进入战场</button>
             </section>
+
             <aside class="intel-panel">
               <div class="panel-section selected-unit" id="selectedPanel">
                 <div class="unit-title-row">
@@ -154,8 +181,8 @@
                     <div class="meter energy"><i id="energyMeter"></i></div>
                   </div>
                 </div>
-                <details class="unit-details">
-                  <summary>单位详情</summary>
+                <div class="unit-details">
+                  <b class="unit-details-title">单位详情</b>
                   <div class="unit-subline" id="unitSubline">
                     <span>移动 <strong id="detailMove"></strong></span>
                     <span>射程 <strong id="detailRange"></strong></span>
@@ -175,7 +202,7 @@
                     </div>
                   </div>
                   <div class="unit-cost">精力消耗（移动 / 攻击）<strong id="cost"></strong></div>
-                </details>
+                </div>
               </div>
 
               <div class="panel-section roster-section" id="rosterPanel">
@@ -203,10 +230,10 @@
                   <p id="sideMissionProgress"></p>
                   <small id="sideMissionStatus"></small>
                 </section>
-                <details>
-                  <summary>任务目标 <span id="levelName"></span></summary>
+                <div class="mission-brief">
+                  <b>任务目标 <span id="levelName"></span></b>
                   <p id="missionText"></p>
-                </details>
+                </div>
                 <div class="objective-row" id="beaconGoal">
                   <span class="objective-check" id="objectiveCheck">○</span
                   ><span>控制信标区 <b id="objectiveProgress">0 / 1</b></span>
@@ -220,6 +247,7 @@
       </section>
     </main>
     <dialog id="ending" aria-labelledby="chapter">
+      <button class="icon-button close-icon ending-close" id="endingClose" type="button" title="关闭战场结算" aria-label="关闭战场结算">×</button>
       <div class="ending-signal" aria-hidden="true">
         <svg viewBox="0 0 64 64" role="presentation">
           <circle class="ending-ring" cx="32" cy="32" r="25" />
@@ -237,9 +265,16 @@
     <dialog id="battleLog" class="event-log" aria-labelledby="logTitle">
       <form method="dialog">
         <h2 id="logTitle">战场记录</h2>
-        <button class="icon-button" aria-label="关闭战场记录" autofocus>×</button>
+        <button class="icon-button close-icon" aria-label="关闭战场记录" autofocus>×</button>
       </form>
       <div id="logList" class="log-list" tabindex="0"></div>
+    </dialog>
+    <dialog id="missionInfo" class="mission-info" aria-labelledby="missionInfoTitle">
+      <form method="dialog">
+        <h2 id="missionInfoTitle">任务目标</h2>
+        <button class="icon-button close-icon" aria-label="关闭任务目标" autofocus>×</button>
+      </form>
+      <div id="missionInfoBody"></div>
     </dialog>
     <audio id="radioVoice"></audio>
     <audio id="defenseMusic" src="generated/defense.mp3" preload="metadata" loop></audio>

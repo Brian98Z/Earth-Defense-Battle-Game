@@ -482,3 +482,146 @@ function drawWeaponFx(ctx, size, from, to, kind, t, fade, destroyed) {
     ctx.restore();
   }
 }
+
+// Lightweight SVG overlay for event feedback. Canvas remains source of truth.
+(() => {
+  const svg = document.getElementById('battleFx');
+  const labelLayer = document.getElementById('battleFxLabels');
+  if (!svg || !labelLayer) return;
+  const active = new Map();
+  let serial = 0;
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const point = (cell) => {
+    // Match the canvas transform exactly: drawMap() translates by
+    // -camera*size and draws a cell at (x+0.5)*size. cellSize() already
+    // resolves the portrait/landscape span, so the overlay lands on the same
+    // cell the canvas painted instead of drifting to a viewport corner.
+    const camera = window.battleCamera;
+    const size = cellSize();
+    const rect = document.getElementById('battleCanvas').getBoundingClientRect();
+    const px = (cell.x - camera.x + 0.5) * size;
+    const py = (cell.y - camera.y + 0.5) * size;
+    return { x: (px / rect.width) * 100, y: (py / rect.height) * 100 };
+  };
+  const setPoint = (node, xAttr, yAttr, cell) => {
+    const p = point(cell);
+    node.setAttribute(xAttr, p.x.toFixed(3));
+    node.setAttribute(yAttr, p.y.toFixed(3));
+  };
+  const create = (kind, data, life = 700) => {
+    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    group.classList.add('battle-fx__event', `battle-fx__${kind}`);
+    group.dataset.fxId = String(++serial);
+    svg.append(group);
+    const record = { group, kind, data };
+    active.set(group.dataset.fxId, record);
+    window.setTimeout(() => {
+      group.remove();
+      record.labels?.forEach((n) => n.remove());
+      active.delete(group.dataset.fxId);
+    }, reduced() ? Math.min(life, 300) : life);
+    return record;
+  };
+  const line = (record, from, to, className) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    for (const token of className.split(' ')) node.classList.add(token);
+    node.dataset.from = JSON.stringify(from);
+    node.dataset.to = JSON.stringify(to);
+    record.group.append(node);
+    setPoint(node, 'x1', 'y1', from);
+    setPoint(node, 'x2', 'y2', to);
+    return node;
+  };
+  const circle = (record, cell, className) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    for (const token of className.split(' ')) node.classList.add(token);
+    node.dataset.cell = JSON.stringify(cell);
+    record.group.append(node);
+    setPoint(node, 'cx', 'cy', cell);
+    return node;
+  };
+  const labelPoint = (cell) => {
+    const camera = window.battleCamera;
+    const size = cellSize();
+    const rect = document.getElementById('battleCanvas').getBoundingClientRect();
+    return {
+      x: rect.left + (cell.x - camera.x + 0.5) * size,
+      y: rect.top + (cell.y - camera.y + 0.5) * size,
+    };
+  };
+  const placeLabel = (node, cell) => {
+    const p = labelPoint(cell);
+    node.style.left = `${p.x.toFixed(1)}px`;
+    node.style.top = `${p.y.toFixed(1)}px`;
+  };
+  const text = (record, cell, value, tone = 'damage') => {
+    const node = document.createElement('div');
+    node.className = `battle-fx__label battle-fx__label--${tone}`;
+    node.dataset.cell = JSON.stringify(cell);
+    node.textContent = value;
+    labelLayer.append(node);
+    placeLabel(node, cell);
+    record.labels ??= [];
+    record.labels.push(node);
+    return node;
+  };
+  const move = (path) => {
+    if (!path?.length) return;
+    const record = create('move', { path }, 520);
+    const points = path.map((cell) => {
+      const p = point(cell);
+      return `${p.x.toFixed(3)},${p.y.toFixed(3)}`;
+    }).join(' ');
+    record.group.dataset.path = JSON.stringify(path);
+    const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    trail.classList.add('battle-fx__move-trail');
+    trail.setAttribute('points', points);
+    record.group.append(trail);
+    path.forEach((cell) => circle(record, cell, 'battle-fx__move-node'));
+  };
+  const shot = (from, to, tone = 'damage') => {
+    if (!from || !to) return;
+    const record = create('shot', { from, to }, reduced() ? 300 : 620);
+    line(record, from, to, `battle-fx__shot-line battle-fx__shot-line--${tone}`);
+    circle(record, to, 'battle-fx__shot-target');
+  };
+  // Coordinated fire: every participating squad launches in one synchronized group.
+  const salvo = (volleys, to, tone = 'tactic') => {
+    if (!volleys?.length || !to) return;
+    const record = create('salvo', { volleys, to }, reduced() ? 300 : 620);
+    for (const from of volleys) {
+      line(record, from, to, `battle-fx__shot-line battle-fx__shot-line--${tone}`);
+      circle(record, from, 'battle-fx__shot-target');
+    }
+    circle(record, to, 'battle-fx__shot-target');
+  };
+  const impact = (cell, tone = 'damage', amount = 0, destroyed = false) => {
+    if (!cell) return;
+    const record = create('impact', { cell }, destroyed ? 900 : 620);
+    record.group.classList.toggle('is-destroyed', destroyed);
+    circle(record, cell, `battle-fx__impact-ring battle-fx__impact-ring--${tone}`);
+    circle(record, cell, 'battle-fx__impact-core');
+    if (amount) text(record, { x: cell.x, y: cell.y - 0.28 }, `${tone === 'heal' ? '+' : '−'}${amount}`, tone);
+  };
+  const clear = () => {
+    active.clear();
+    svg.replaceChildren();
+    labelLayer.replaceChildren();
+  };
+  const refresh = () => {
+    for (const { group, labels } of active.values()) {
+      labels?.forEach((node) => placeLabel(node, JSON.parse(node.dataset.cell)));
+      for (const node of group.querySelectorAll('[data-cell]')) {
+        setPoint(node, 'cx', 'cy', JSON.parse(node.dataset.cell));
+      }
+      for (const node of group.querySelectorAll('[data-from]')) {
+        setPoint(node, 'x1', 'y1', JSON.parse(node.dataset.from));
+        setPoint(node, 'x2', 'y2', JSON.parse(node.dataset.to));
+      }
+      const trail = group.querySelector('.battle-fx__move-trail');
+      if (trail) trail.setAttribute('points', JSON.parse(group.dataset.path || '[]').map((cell) => { const p = point(cell); return `${p.x.toFixed(3)},${p.y.toFixed(3)}`; }).join(' '));
+    }
+  };
+  window.battleFx = { move, shot, salvo, impact, clear, refresh };
+})();
+

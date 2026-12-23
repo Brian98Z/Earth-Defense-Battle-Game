@@ -92,6 +92,24 @@ function drawTacticFx(ctx, size, from, to, id, t, fade) {
     if (!flight) groundShadow(0, ground, 0.22 + spread * 0.14, life * 0.72);
 
     switch (id) {
+      case 'salvo': {
+        // Synchronized coordinated volley: paired bright rails converge on the target.
+        const amber = '#ffc270';
+        const crimson = '#ff6a4d';
+        if (flight) {
+          track(travel, 0.52, hit, 0.12);
+          stroke(crimson, 0.075, 0.42);
+          stroke(amber, 0.035, 0.86);
+          const x = routeX(travel);
+          const y = routeY(travel, hit, 0.12);
+          chevron(x, y, 0.13, 0.095, light);
+        } else {
+          ring(0, hit, 0.14 + spread * 0.2, 0.07 + spread * 0.08, amber, 0.026, flash);
+          chevron(0, hit, 0.17 + spread * 0.1, 0.14 + spread * 0.1, crimson, life * 0.85);
+          chevron(0, hit, 0.09, 0.07, light, flash);
+        }
+        break;
+      }
       case 'rush': {
         // A wedge of overlapping afterimages breaks into a forward fan.
         const red = '#ff5849';

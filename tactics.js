@@ -108,12 +108,85 @@ const tactics = {
     sound: 'turn',
     hint: '让已行动的队友恢复全部精力，再行动一次。不补弹。',
   },
+  mark: {
+    name: '标记',
+    group: '物理',
+    cost: 2,
+    interval: 2,
+    range: 4,
+    sound: 'cannon',
+    hint: '目标及相邻敌人各 −8；目标与相邻敌人下一轮防御 −16。',
+  },
+  mend: {
+    name: '修复',
+    group: '增益',
+    cost: 2,
+    interval: 2,
+    range: 2,
+    sound: 'heal',
+    hint: '目标及相邻友军各回复 30 HP。不消耗弹药。',
+  },
+  overwatch: {
+    name: '齐射',
+    group: '物理',
+    cost: 3,
+    interval: 3,
+    range: 3,
+    sound: 'cannon',
+    hint: '主目标普攻 +18，相邻敌人各 18。',
+  },
+  battery: {
+    name: '灌注',
+    group: '增益',
+    cost: 2,
+    interval: 3,
+    range: 2,
+    sound: 'beacon',
+    hint: '目标及相邻友军精力 +2，可超过上限 2 点。',
+  },
+  lock: {
+    name: '锁定',
+    group: '物理',
+    cost: 3,
+    interval: 3,
+    range: 3,
+    sound: 'rail',
+    hint: '目标及相邻敌人各 12；下一轮不能移动或开火。',
+  },
+  salvo: {
+    name: '联动齐射',
+    group: '物理',
+    cost: 3,
+    interval: 3,
+    range: 3,
+    sound: 'cannon',
+    hint: '射程内全部未行动友军同步开火；指挥队额外 +12，共享 1 道指令。',
+  },
 };
 const tacticIds = Object.keys(tactics);
+// 影响多个单位的策略：选中目标后用虚线标出全部命中格（生效范围）。
+const areaTactics = new Set(['fire', 'quake', 'volt', 'pierce', 'rally', 'shield', 'supply', 'mark', 'mend', 'overwatch', 'battery', 'lock', 'salvo']);
 const wetGround = new Set(['河道', '浅滩', '溪流']);
 const tacticColors = { 物理: '#ffb478', 魔法: '#beb0ff', 增益: '#7cebc5' };
-const ordersPerTurn = () => (LEVELS[state.level].allies.length >= 5 ? 3 : 2);
+const ordersPerTurn = () =>
+  (LEVELS[state.level].allies.length >= 5 ? 3 : 2) + (state.campaign?.modifiers.orders || 0);
 const tacticAmmo = (spec) => Number(spec.group === '物理');
+// All ready red squads inside salvo range that can fire on the same target.
+function salvoVolleys(unit, id, target) {
+  if (id !== 'salvo') return [unit];
+  if (!target || target.team !== 'blue') return [];
+  return state.units
+    .filter(
+      (u) =>
+        u.team === 'red' &&
+        !u.acted &&
+        u.ammo > 0 &&
+        u.energy >= u.attackCost &&
+        distance(u, target) <= tactics[id].range,
+    )
+    .sort((a, b) => distance(a, target) - distance(b, target) || a.id - b.id)
+    .slice(0, 4);
+}
 function tacticLock(unit, id) {
   const spec = tactics[id];
   if (!unit.tactics.includes(id)) return '该兵种不可用';
@@ -133,11 +206,19 @@ function tacticTarget(unit, id, target) {
     if (id === 'relay') return target.acted && target !== unit;
     if (id === 'supply')
       return state.units.some((u) => u.team === 'red' && distance(u, target) <= 1 && u.ammo < u.maxAmmo);
+    if (id === 'mend')
+      return state.units.some((u) => u.team === 'red' && distance(u, target) <= 1 && u.hp < u.maxHp);
+    if (id === 'battery')
+      return state.units.some(
+        (u) => u.team === 'red' && distance(u, target) <= 1 && u.energy < u.maxEnergy + 2,
+      );
     return true;
   }
   if (target.team !== 'blue') return false;
   if (id === 'pierce') return unit.x === target.x || unit.y === target.y;
-  return id !== 'quake' || !airborne(target);
+  if (id === 'quake' && airborne(target)) return false;
+  if (id === 'salvo' && salvoVolleys(unit, id, target).length < 2) return false;
+  return true;
 }
 function hasTactic(unit) {
   return (
@@ -149,8 +230,8 @@ function hasTactic(unit) {
 function tacticPlan(unit, id, target) {
   const spec = tactics[id];
   const hits = [];
-  function add(u, damage, label = '', move = null) {
-    hits.push({ unit: u, x: u.x, y: u.y, amount: Math.min(u.hp, damage), label, move });
+  function add(u, damage, label = '', move = null, attacker = unit) {
+    hits.push({ unit: u, x: u.x, y: u.y, amount: Math.min(u.hp, damage), label, move, attacker });
   }
   const direct = () => damageFrom(unit, target);
   const nearby = (u) => u.team === target.team && distance(u, target) <= 1;
@@ -200,6 +281,24 @@ function tacticPlan(unit, id, target) {
     for (const u of state.units.filter(nearby))
       if (!airborne(u))
         add(u, (u === target ? 36 : 24) + (terrain(u) >= 2 ? 26 : 0), terrain(u) >= 2 ? '震裂' : '');
+  } else if (id === 'mark') {
+    for (const u of state.units.filter(nearby)) add(u, (u === target ? direct() : 0) + 8, '标记·防−16');
+  } else if (id === 'overwatch') {
+    for (const u of state.units.filter(nearby)) add(u, (u === target ? direct() : 0) + 18, '齐射');
+  } else if (id === 'lock') {
+    for (const u of state.units.filter(nearby)) add(u, 12, '锁定');
+  } else if (id === 'salvo') {
+    let remaining = target.hp;
+    for (const shooter of salvoVolleys(unit, id, target)) {
+      const damage = Math.min(remaining, damageFrom(shooter, target) + (shooter === unit ? 12 : 0));
+      if (damage <= 0) break;
+      remaining -= damage;
+      add(target, damage, shooter === unit ? '指挥齐射' : '协同齐射', null, shooter);
+    }
+  } else if (id === 'mend') {
+    for (const u of state.units.filter(nearby)) if (u.hp < u.maxHp) add(u, 0, '复+30');
+  } else if (id === 'battery') {
+    for (const u of state.units.filter(nearby)) add(u, 0, '能+2');
   } else if (id === 'relay') add(target, 0, '再行动');
   else {
     for (const u of state.units.filter(nearby)) {
@@ -212,52 +311,102 @@ function tacticPlan(unit, id, target) {
 function tacticSummary(hits) {
   return hits.map((h) => `${sector(h)}${h.amount ? ' −' + h.amount : ''} ${h.label}`.trim()).join(' / ');
 }
+function tacticRejectReason(unit, id, target) {
+  const lock = tacticLock(unit, id);
+  if (lock) return lock;
+  const spec = tactics[id];
+  if (!target) return '请选择' + (spec.group === '增益' ? '友军' : '敌军');
+  if (distance(unit, target) > spec.range) return `超出射程 ${spec.range} 格`;
+  if (spec.group === '增益') {
+    if (target.team !== 'red') return '请选择友军';
+    if (id === 'relay' && (!target.acted || target === unit)) return '需选择已行动的队友';
+    if (id === 'supply' && !state.units.some((u) => u.team === 'red' && distance(u, target) <= 1 && u.ammo < u.maxAmmo))
+      return '周边无缺弹友军';
+    if (id === 'mend' && !state.units.some((u) => u.team === 'red' && distance(u, target) <= 1 && u.hp < u.maxHp))
+      return '周边无受伤友军';
+    if (id === 'battery' && !state.units.some((u) => u.team === 'red' && distance(u, target) <= 1 && u.energy < u.maxEnergy + 2))
+      return '周边无缺精力友军';
+    return '';
+  }
+  if (target.team !== 'blue') return '请选择敌军';
+  if (id === 'pierce' && unit.x !== target.x && unit.y !== target.y) return '需与目标和施法者同轴';
+  if (id === 'quake' && airborne(target)) return '无法震击飞行单位';
+  if (id === 'salvo' && salvoVolleys(unit, id, target).length < 2) return '射程内需至少 2 支可开火队伍';
+  return '';
+}
 function useTactic(unit, id, target) {
   const spec = tactics[id];
-  if (tacticLock(unit, id) || !tacticTarget(unit, id, target)) {
+  const reject = tacticRejectReason(unit, id, target);
+  if (reject) {
     radio.sound('error');
-    byId('aimText').textContent = spec.name + ' · 请选择标亮的' + (spec.group === '增益' ? '友军' : '敌军');
+    byId('aimText').textContent = spec.name + ' · ' + reject;
     return;
   }
   const hits = tacticPlan(unit, id, target);
-  unit.acted = true;
-  unit.energy -= spec.cost;
-  unit.ammo -= tacticAmmo(spec);
+  const volleys = id === 'salvo' ? salvoVolleys(unit, id, target) : null;
+  if (volleys) {
+    for (const shooter of volleys) {
+      shooter.acted = true;
+      shooter.energy -= shooter === unit ? spec.cost : shooter.attackCost;
+      shooter.ammo -= 1;
+      shooter.fatigue = Math.min(100, shooter.fatigue + 10);
+    }
+  } else {
+    unit.acted = true;
+    unit.energy -= spec.cost;
+    unit.ammo -= tacticAmmo(spec);
+  }
   state.orders--;
   state.readyTurn[id] = state.turn + spec.interval;
-  playStrike(unit, target, false, { id, hits });
+  playStrike(unit, target, false, { id, hits, volleys, target });
 }
 function applyTactic({ attacker, tactic }) {
   const { id, hits } = tactic;
-  for (const { unit, amount, move } of hits) {
+  for (const { unit: victim, amount, move, attacker: shooter } of hits) {
     if (amount) {
-      harmEnemy(unit, amount);
-      if (!unit.hp) continue;
+      window.battleFx?.impact(victim, 'tactic', amount, victim.hp <= amount);
+      harmEnemy(victim, amount, shooter || attacker);
+      if (!victim.hp) continue;
+    } else {
+      window.battleFx?.impact(victim, 'tactic');
     }
     switch (id) {
       case 'breach':
-        unit.brokenUntil = state.turn + 1;
+        victim.brokenUntil = state.turn + 1;
         break;
       case 'push':
-        if (move) Object.assign(unit, move);
-        unit.rootTurn = state.turn;
+        if (move) Object.assign(victim, move);
+        victim.rootTurn = state.turn;
         break;
       case 'frost':
-        unit.frozenTurn = state.turn;
+        victim.frozenTurn = state.turn;
         break;
       case 'rally':
-        unit.rallyUntil = state.turn + 1;
+        victim.rallyUntil = state.turn + 1;
         break;
       case 'shield':
-        unit.shieldTurn = state.turn;
+        victim.shieldTurn = state.turn;
         break;
       case 'supply':
-        unit.ammo = unit.maxAmmo;
+        victim.ammo = victim.maxAmmo;
         break;
       case 'relay':
-        unit.acted = false;
-        unit.movedThisTurn = false;
-        unit.energy = unit.maxEnergy;
+        victim.acted = false;
+        victim.movedThisTurn = false;
+        victim.energy = victim.maxEnergy;
+        break;
+      case 'mark':
+        victim.brokenUntil = state.turn + 1;
+        break;
+      case 'mend':
+        victim.hp = Math.min(victim.maxHp, victim.hp + 30);
+        break;
+      case 'battery':
+        victim.energy = Math.min(victim.maxEnergy + 2, victim.energy + 2);
+        break;
+      case 'lock':
+        victim.rootTurn = state.turn + 1;
+        victim.frozenTurn = state.turn + 1;
         break;
     }
   }
@@ -293,7 +442,7 @@ function openTactics() {
   const menu = byId('tacticMenu');
   const wasOpen = !menu.hidden;
   hideCommands();
-  commands.hidden = false;
+  showCommands();
   if (wasOpen) return;
   menu.hidden = false;
   menu.dataset.preview = u.tactics[0];
@@ -349,19 +498,61 @@ function drawTacticTargets(unit, id, size, cell) {
   const focus = cell && unitAt(cell);
   const color = '#ffab42';
   const plan = tacticTarget(unit, id, focus) ? tacticPlan(unit, id, focus) : null;
+  const area = areaTactics.has(id);
   ctx.save();
+  // 群体策略：选中目标后，用虚线先画出全部命中格（生效范围）。
+  if (area && plan) {
+    const seen = new Set();
+    const areaColor = '#7ef9ff';
+    ctx.setLineDash([12, 7]);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = areaColor;
+    for (const h of plan) {
+      const key = h.y * state.terrain.length + h.x;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const x = h.x * size,
+        y = h.y * size;
+      ctx.fillStyle = 'rgba(120, 236, 255, .16)';
+      ctx.fillRect(x + 6, y + 6, size - 12, size - 12);
+      ctx.strokeRect(x + 8, y + 8, size - 16, size - 16);
+    }
+    ctx.setLineDash([]);
+  }
+  if (id === 'salvo' && plan?.length) {
+    ctx.save();
+    ctx.setLineDash([10, 8]);
+    ctx.strokeStyle = '#ffd280';
+    ctx.lineWidth = 3;
+    const goal = tileCenter(cell.x, cell.y, size);
+    for (const shooter of salvoVolleys(unit, id, focus)) {
+      const origin = tileCenter(shooter.x, shooter.y, size);
+      ctx.beginPath();
+      ctx.moveTo(origin.x, origin.y);
+      ctx.lineTo(goal.x, goal.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   for (const target of state.units) {
-    const hit = plan?.find((h) => h.unit === target);
+    const matched = plan?.filter((h) => h.unit === target) ?? [];
+    const hit = matched.length
+      ? { ...matched[0], amount: matched.reduce((sum, h) => sum + h.amount, 0), label: `联动齐射 ×${matched.length}` }
+      : null;
     if (!hit && !tacticTarget(unit, id, target)) continue;
     const x = target.x * size,
       y = target.y * size;
-    ctx.strokeStyle = plan && !hit ? '#afc7d8' : color;
-    ctx.lineWidth = hit ? 3 : 2;
-    if (hit) {
-      ctx.fillStyle = color + '28';
-      ctx.fillRect(x, y, size, size);
+    const primary = focus === target;
+    // 群体策略：主目标实线强调，其余命中格沿用上面的虚线范围。
+    if (!area || !plan || !hit || primary) {
+      ctx.strokeStyle = plan && !hit ? '#afc7d8' : color;
+      ctx.lineWidth = hit ? 3 : 2;
+      if (hit) {
+        ctx.fillStyle = (primary || !area ? color + '28' : color + '10');
+        ctx.fillRect(x, y, size, size);
+      }
+      ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
     }
-    ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
     if (plan && !hit) continue;
     const result = hit || tacticPlan(unit, id, target).find((h) => h.unit === target);
     if (result?.move) {
@@ -381,12 +572,20 @@ function drawTacticTargets(unit, id, size, cell) {
   ctx.restore();
 }
 function drawTacticStrike(size, from, t, fade, tactic) {
+  if (tactic.volleys) {
+    // Every participating squad fires on the same frame at the same target.
+    const to = tileCenter(tactic.target.x, tactic.target.y, size);
+    for (const shooter of tactic.volleys) {
+      const origin = tileCenter(shooter.x, shooter.y, size);
+      drawTacticFx(ctx, size, origin, to, 'salvo', t, fade);
+    }
+    return;
+  }
   for (const h of tactic.hits) {
     const to = tileCenter(h.x, h.y, size);
     drawTacticFx(ctx, size, from, to, tactic.id, t, fade);
     if (fade < 0) continue;
-    if (h.amount) drawAmount(to, size, h.amount, fade, false);
-    else {
+    if (!h.amount) {
       ctx.save();
       ctx.font = `bold ${Math.max(13, size * 0.25)}px sans-serif`;
       ctx.textAlign = 'center';

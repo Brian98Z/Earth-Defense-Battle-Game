@@ -1,60 +1,90 @@
 const byId = (id) => document.getElementById(id);
 const canvas = byId('battleCanvas');
 const ctx = canvas.getContext('2d');
+const canvasMirror = byId('canvasMirror');
+const canvasMirrorBg = byId('canvasMirrorBg');
+const mirrorCanvas = document.createElement('canvas');
+const mirrorCtx = mirrorCanvas.getContext('2d');
+// Mirror the drawn frame into a DOM image: this WebView does not composite
+// canvas layers, but it renders <img> correctly. JPEG encoding is ~3x faster
+// than PNG here, so export as JPEG and throttle to ~30fps during replay/pan.
+// Export at the canvas's native pixel width (DPR-scaled), otherwise the <img>
+// stretches a 360px-wide JPEG to 1080 physical pixels and every unit icon blurs.
+const MIRROR_DRAG_W = 540;
+const MIRROR_JPEG_QUALITY = 0.88;
+let lastMirrorAt = 0, mirrorTail = 0;
+let mirrorLowRes = false;
+function mirrorFrame(force = false) {
+  if (!portraitLayout.matches) return;
+  const now = performance.now();
+  // During animation (drag/replay/strike) encode a smaller frame so each frame
+  // stays cheap; static frames use the full-resolution canvas.
+  const interval = mirrorLowRes ? 32 : 48;
+  if (!force && now - lastMirrorAt < interval) {
+    clearTimeout(mirrorTail);
+    mirrorTail = setTimeout(() => mirrorFrame(true), interval);
+    return;
+  }
+  lastMirrorAt = now;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const w = Math.round(mirrorLowRes ? Math.min(canvas.width, MIRROR_DRAG_W) : canvas.width);
+  const h = Math.round((canvas.height * w) / canvas.width);
+  if (mirrorCanvas.width !== w || mirrorCanvas.height !== h) {
+    mirrorCanvas.width = w;
+    mirrorCanvas.height = h;
+  }
+  mirrorCtx.drawImage(canvas, 0, 0, w, h);
+  const data = mirrorCanvas.toDataURL('image/jpeg', MIRROR_JPEG_QUALITY);
+  // The background layer is fully covered by the mirror and needs no per-frame
+  // re-decode; reusing its previous frame avoids a second image decode each tick.
+  canvasMirror.src = data;
+  if (!canvasMirrorBg.src || canvasMirrorBg.src === location.href) canvasMirrorBg.src = data;
+}
 
 // Each battlefield names its own open ground, cover, high ground and low ground.
 const tileTypes = { '.': 0, T: 1, '^': 2, '~': 3, '|': 0, '-': 0 };
 const LEVELS = [
   {
-    name: '南桥的回声',
-    mission: 'defend',
-    field: '南桥防线',
-    region: '滨河城区',
-    ground: ['街道', '楼群', '高楼', '河道'],
-    brief: '外星入侵军突袭地球。广播命令车队掉头。司机林岚喊道：“那是我昨天的录音！”守住南桥，掩护疏散。',
-    aftermath:
-      '孩子们都过了桥。林岚关掉导航，按纸地图驶向赤岩山口。身后的空降舱却一个接一个，落在屏幕标出的疏散点。',
-    art: 'maps/aurora.svg',
-    tiles: ['..TTT...', '.TT^^TT.', '.T....T.', '...^^...', '~~~||~~~', '.TT..TT.', '..TTTT..', '........'],
-    beacon: {
-      x: 3,
-      y: 1,
-    },
+    name: "南桥的回声",
+    mission: "defend",
+    field: "南桥防线",
+    region: "滨河城区",
+    ground: ["街道","楼群","高楼","河道"],
+    brief: "外星入侵军突袭地球。广播命令车队掉头。司机林岚喊道：“那是我昨天的录音！”守住南桥，掩护疏散。",
+    aftermath: "孩子们都过了桥。林岚关掉导航，按纸地图驶向赤岩山口。身后的空降舱却一个接一个，落在屏幕标出的疏散点。",
+    art: "maps/aurora.svg",
+    tiles: ["..TTT...",".TT^^TT.",".T....T.","...^^...","~~~||~~~",".TT..TT.","..TTTT..","........"],
+    beacon: { x: 3, y: 1 },
     allies: [
       [1, 6],
       [0, 7],
       [2, 7],
     ],
-    enemies: [[4, 1]],
-    enemyTypes: ['侦察体'],
-    reinforcements: ['侦察体', '突击体'],
-    events: ['supply', 'scout'],
+    enemies: [
+      [4, 1],
+      [5, 1],
+      [5, 0],
+    ],
+    enemyTypes: [
+      '侦察体',
+      '侦察体',
+      '侦察体',
+    ],
+    reinforcements: ["侦察体"],
+    events: ["supply","scout"],
   },
   {
-    name: '沙海路标',
-    mission: 'defend',
-    field: '赤岩山口',
-    region: '西部沙漠',
-    ground: ['沙地', '灌丛', '岩台', '流沙'],
-    brief: '风沙埋了旧路，山口只剩一排反光桩。林岚把车灯照向岩壁，替后车指路。击退包抄公路的入侵军。',
-    aftermath: '守军从降落舱里取出一张航图。下一处落点是双汊渡口，那里正有三百人等着上船。',
-    art: 'maps/red-pass.svg',
-    tiles: [
-      '^^^^...TTT',
-      '.^^^..T...',
-      '....^.....',
-      '....^.....',
-      'TT...^^...',
-      '..^^..^^^.',
-      '.^^^^....T',
-      'T....^.TTT',
-      'T....^.TTT',
-      'TT........',
-    ],
-    beacon: {
-      x: 8,
-      y: 3,
-    },
+    name: "沙海路标",
+    mission: "defend",
+    field: "赤岩山口",
+    region: "西部沙漠",
+    ground: ["沙地","灌丛","岩台","流沙"],
+    brief: "风沙埋了旧路，山口只剩一排反光桩。林岚把车灯照向岩壁，替后车指路。击退包抄公路的入侵军。",
+    aftermath: "守军从降落舱里取出一张航图。下一处落点是双汊渡口，那里正有三百人等着上船。",
+    art: "maps/red-pass.svg",
+    tiles: ["^^^^...TTT",".^^^..T...","....^.....","....^.....","TT...^^...","..^^..^^^.",".^^^^....T","T....^.TTT","T....^.TTT","TT........"],
+    beacon: { x: 8, y: 3 },
     allies: [
       [0, 6],
       [1, 8],
@@ -64,37 +94,27 @@ const LEVELS = [
       [8, 1],
       [6, 4],
       [2, 0],
+      [4, 4],
     ],
-    enemyTypes: ['侦察体', '突击体', '裂爪体'],
-    events: ['supply', 'surge', 'storm'],
+    enemyTypes: [
+      '侦察体',
+      '侦察体',
+      '侦察体',
+      '侦察体',
+    ],
+    events: ["supply","surge","storm"],
   },
   {
-    name: '最后一班渡船',
-    mission: 'defend',
-    field: '双汊渡口',
-    region: '南部湿地',
-    ground: ['草滩', '芦苇荡', '岩丘', '浅滩'],
-    brief: '船长收到了两道靠岸令，一东一西。林岚用车灯打出约定的短闪。击退芦苇荡里的追兵，让渡船靠上西岸。',
-    aftermath: '船上的通信员许澄比对了两段录音。假命令多了一声整点报时，来自早已停播的北极电台。',
-    art: 'maps/delta.svg',
-    tiles: [
-      'T..~....~TTT',
-      '...~^^^.~.TT',
-      '...~^^^.~.TT',
-      '...-..T.~...',
-      'T..~....~.TT',
-      'T..~....~.TT',
-      'TTT~TT..-...',
-      '...~....~TTT',
-      '...~....~TTT',
-      '.^^~^^T.~...',
-      'T..~....~...',
-      'T..~....~...',
-    ],
-    beacon: {
-      x: 2,
-      y: 3,
-    },
+    name: "最后一班渡船",
+    mission: "defend",
+    field: "双汊渡口",
+    region: "南部湿地",
+    ground: ["草滩","芦苇荡","岩丘","浅滩"],
+    brief: "船长收到了两道靠岸令，一东一西。林岚用车灯打出约定的短闪。击退芦苇荡里的追兵，让渡船靠上西岸。",
+    aftermath: "船上的通信员许澄比对了两段录音。假命令多了一声整点报时，来自早已停播的北极电台。",
+    art: "maps/delta.svg",
+    tiles: ["T..~....~TTT","...~^^^.~.TT","...~^^^.~.TT","...-..T.~...","T..~....~.TT","T..~....~.TT","TTT~TT..-...","...~....~TTT","...~....~TTT",".^^~^^T.~...","T..~....~...","T..~....~..."],
+    beacon: { x: 2, y: 3 },
     allies: [
       [9, 9],
       [11, 11],
@@ -107,39 +127,26 @@ const LEVELS = [
       [10, 0],
       [1, 7],
     ],
-    enemyTypes: ['飞碟', '突击体', '裂爪体', '侦察体', '突击体'],
-    events: ['relief', 'surge', 'terrain'],
+    enemyTypes: [
+      '侦察体',
+      '侦察体',
+      '侦察体',
+      '侦察体',
+      '侦察体',
+    ],
+    events: ["relief","surge","terrain"],
   },
   {
-    name: '停播的电台',
-    mission: 'capture',
-    field: '裂冰峡湾',
-    region: '极地冰架',
-    ground: ['冰原', '雪松林', '冰峰', '冰隙'],
-    brief: '许澄带队飞抵极地。冰峡对岸，旧天线还在转。夺回北端电台，查清谁在发号施令。',
-    aftermath:
-      '电台每隔九秒就转发一次暮影林海的信号。许澄刚想切断线路，耳机里传来求救：“这里是避难船队，我们看不见航标了。”',
-    art: 'maps/frost.svg',
-    tiles: [
-      '^^^....~~.^^^^',
-      '^^^....~~.^^^^',
-      '^^....~~....^^',
-      'TT...~~..^....',
-      'TT..~~...^....',
-      '~~~~~~....^^TT',
-      '~~~~~--...^^TT',
-      '..T...~~....^^',
-      '..T...~~~...^^',
-      '...^^..--.....',
-      '^^......~~....',
-      '^^.......~~~..',
-      '^^^..TT...~~~~',
-      '^^^..TT.....~~',
-    ],
-    beacon: {
-      x: 10,
-      y: 0,
-    },
+    name: "停播的电台",
+    mission: "capture",
+    field: "裂冰峡湾",
+    region: "极地冰架",
+    ground: ["冰原","雪松林","冰峰","冰隙"],
+    brief: "许澄带队飞抵极地。冰峡对岸，旧天线还在转。夺回北端电台，查清谁在发号施令。",
+    aftermath: "电台每隔九秒就转发一次暮影林海的信号。许澄刚想切断线路，耳机里传来求救：“这里是避难船队，我们看不见航标了。”",
+    art: "maps/frost.svg",
+    tiles: ["^^^....~~.^^^^","^^^....~~.^^^^","^^....~~....^^","TT...~~..^....","TT..~~...^....","~~~~~~....^^TT","~~~~~--...^^TT","..T...~~....^^","..T...~~~...^^","...^^..--.....","^^......~~....","^^.......~~~..","^^^..TT...~~~~","^^^..TT.....~~"],
+    beacon: { x: 10, y: 0 },
     allies: [
       [4, 13],
       [2, 11],
@@ -154,41 +161,27 @@ const LEVELS = [
       [2, 2],
       [3, 5],
     ],
-    enemyTypes: ['突击体', '重装体', '裂爪体', '侦察体', '狙击体', '突击体'],
-    events: ['terrain', 'surge', 'storm'],
+    enemyTypes: [
+      '侦察体',
+      '侦察体',
+      '突击体',
+      '突击体',
+      '重装体',
+      '狙击体',
+    ],
+    events: ["terrain","surge","storm"],
   },
   {
-    name: '不能拔掉的线',
-    mission: 'capture',
-    field: '暮影林海',
-    region: '北方森林',
-    ground: ['林间空地', '密林', '山地', '溪流'],
-    brief: '三十七艘避难船正在雾里绕圈。夺回森林西侧的导航站，先保住船队的信号。',
-    aftermath:
-      '敌军把空降指令藏在民用导航里。断电，船队就会撞礁。林岚想起山口的反光桩：“能不能给他们另铺一条路？”',
-    art: 'maps/twilight.svg',
-    tiles: [
-      'TTTTTT....TTTTTT',
-      'TTTTTT....TTTTTT',
-      '..TT..^^....TTTT',
-      '..TT..^^....TTTT',
-      'TT....TTTT....TT',
-      'TT....TTTT....TT',
-      '....TTTTTT^^....',
-      '....TTTTTT^^....',
-      'TTTT..TT....TTTT',
-      'TTTT..TT....TTTT',
-      '^^TT....TTTT..TT',
-      '^^TT....TTTT..TT',
-      'TTTT^^....TT....',
-      'TTTT^^....TT....',
-      '..TTTTTT......TT',
-      '..TTTTTT......TT',
-    ],
-    beacon: {
-      x: 1,
-      y: 7,
-    },
+    name: "不能拔掉的线",
+    mission: "capture",
+    field: "暮影林海",
+    region: "北方森林",
+    ground: ["林间空地","密林","山地","溪流"],
+    brief: "三十七艘避难船正在雾里绕圈。夺回森林西侧的导航站，先保住船队的信号。",
+    aftermath: "敌军把空降指令藏在民用导航里。断电，船队就会撞礁。林岚想起山口的反光桩：“能不能给他们另铺一条路？”",
+    art: "maps/twilight.svg",
+    tiles: ["TTTTTT....TTTTTT","TTTTTT....TTTTTT","..TT..^^....TTTT","..TT..^^....TTTT","TT....TTTT....TT","TT....TTTT....TT","....TTTTTT^^....","....TTTTTT^^....","TTTT..TT....TTTT","TTTT..TT....TTTT","^^TT....TTTT..TT","^^TT....TTTT..TT","TTTT^^....TT....","TTTT^^....TT....","..TTTTTT......TT","..TTTTTT......TT"],
+    beacon: { x: 1, y: 7 },
     allies: [
       [15, 11],
       [15, 13],
@@ -201,45 +194,32 @@ const LEVELS = [
       [7, 3],
       [5, 9],
       [1, 11],
-      [13, 8],
-      [8, 1],
-      [4, 14],
+      [13, 4],
       [10, 4],
+      [4, 14],
     ],
-    enemyTypes: ['侦察体', '重装体', '狙击体', '重装体', '裂爪体', '突击体', '裂爪体', '狙击体'],
-    events: ['interference', 'relief', 'surge'],
+    enemyTypes: [
+      '侦察体',
+      '侦察体',
+      '突击体',
+      '突击体',
+      '重装体',
+      '狙击体',
+      '攻城体',
+    ],
+    events: ["interference","relief","surge"],
   },
   {
-    name: '给灯塔送电',
-    mission: 'capture',
-    field: '熔脊地热站',
-    region: '火山群岛',
-    ground: ['熔岩原', '蒸汽井', '玄武岩台', '热裂隙'],
-    brief: '海岸还留着一排旧灯塔，电缆通往火山脚下的地热站。穿过玄武岩台地，夺回主开关。',
-    aftermath: '第一盏灯亮了，接着是第二盏。三十七艘船逐一报到。许澄切断旧网，敌军的降落舱第一次偏离了目标。',
-    art: 'maps/geothermal.svg',
-    tiles: [
-      '^^^^^^..T.~.T...',
-      '^^^^^^..T.~.T...',
-      '.^^^...T.~.T....',
-      '^^^^^...~.......',
-      '^^^^^..-.....TTT',
-      '^^^^^.~.T....TTT',
-      '.^^^.~.T.....TTT',
-      '...T.~.T........',
-      '......~.........',
-      '.......~...^^^..',
-      '^^....T.-.^^^^^.',
-      '^^....T.~.^^^^^.',
-      '^^...T.~.T^^^^^.',
-      '^^....~.TTT^^^..',
-      '^^...-..........',
-      '^^T.~.T.........',
-    ],
-    beacon: {
-      x: 13,
-      y: 2,
-    },
+    name: "给灯塔送电",
+    mission: "capture",
+    field: "熔脊地热站",
+    region: "火山群岛",
+    ground: ["熔岩原","蒸汽井","玄武岩台","热裂隙"],
+    brief: "海岸还留着一排旧灯塔，电缆通往火山脚下的地热站。穿过玄武岩台地，夺回主开关。",
+    aftermath: "第一盏灯亮了，接着是第二盏。三十七艘船逐一报到。许澄切断旧网，敌军的降落舱第一次偏离了目标。",
+    art: "maps/geothermal.svg",
+    tiles: ["^^^^^^..T.~.T...","^^^^^^..T.~.T...",".^^^...T.~.T....","^^^^^...~.......","^^^^^..-.....TTT","^^^^^.~.T....TTT",".^^^.~.T.....TTT","...T.~.T........","......~.........",".......~...^^^..","^^....T.-.^^^^^.","^^....T.~.^^^^^.","^^...T.~.T^^^^^.","^^....~.TTT^^^..","^^...-..........","^^T.~.T........."],
+    beacon: { x: 13, y: 2 },
     allies: [
       [3, 14],
       [1, 14],
@@ -254,46 +234,32 @@ const LEVELS = [
       [10, 4],
       [14, 3],
       [12, 9],
-      [0, 2],
       [14, 12],
-      [8, 5],
+      [14, 12],
     ],
-    enemyTypes: ['突击体', '重装体', '狙击体', '飞碟', '裂爪体', '重装体', '侦察体', '突击体', '攻城体'],
-    events: ['surge', 'terrain', 'supply'],
+    enemyTypes: [
+      '侦察体',
+      '侦察体',
+      '侦察体',
+      '突击体',
+      '突击体',
+      '重装体',
+      '狙击体',
+      '飞碟',
+    ],
+    events: ["surge","terrain","supply"],
   },
   {
-    name: '潮汐窗口',
-    mission: 'defend',
-    field: '潮汐发射港',
-    region: '远海浮台',
-    ground: ['浮台', '集装箱', '吊机塔', '浮桥'],
-    brief: '入侵军转攻海上发射港。涨潮前只够发射一班穿梭机。守住浮台，给登月队争取时间。',
-    aftermath: '穿梭机升空。许澄带上旧电台的机械钟，准备在月背重启一座不依赖地球网络的导航台。',
-    art: 'maps/launch.svg',
-    tiles: [
-      '..TT~~.TT...~~TT..',
-      '..TT~~.TT...~~TT..',
-      '^..^~~......~~^..^',
-      '..................',
-      '..................',
-      '^..^~~......~~^..^',
-      '~.~~~~~.~..~~~~..~',
-      '..TT~~.TT...~~TT..',
-      '..................',
-      '..................',
-      '^.T^~~.TT...~~^T.^',
-      '~.~~~~~.~..~~~~..~',
-      '....~~......~~....',
-      '^..^~~......~~^..^',
-      '..................',
-      '..TT~~.TT...~~TT..',
-      '^.T^~~.TT...~~^T.^',
-      '....~~......~~....',
-    ],
-    beacon: {
-      x: 9,
-      y: 9,
-    },
+    name: "潮汐窗口",
+    mission: "defend",
+    field: "潮汐发射港",
+    region: "远海浮台",
+    ground: ["浮台","集装箱","吊机塔","浮桥"],
+    brief: "入侵军转攻海上发射港。涨潮前只够发射一班穿梭机。守住浮台，给登月队争取时间。",
+    aftermath: "穿梭机升空。许澄带上旧电台的机械钟，准备在月背重启一座不依赖地球网络的导航台。",
+    art: "maps/launch.svg",
+    tiles: ["..TT~~.TT...~~TT..","..TT~~.TT...~~TT..","^..^~~......~~^..^","..................","..................","^..^~~......~~^..^","~.~~~~~.~..~~~~..~","..TT~~.TT...~~TT..","..................","..................","^.T^~~.TT...~~^T.^","~.~~~~~.~..~~~~..~","....~~......~~....","^..^~~......~~^..^","..................","..TT~~.TT...~~TT..","^.T^~~.TT...~~^T.^","....~~......~~...."],
+    beacon: { x: 9, y: 9 },
     allies: [
       [7, 15],
       [9, 15],
@@ -309,59 +275,34 @@ const LEVELS = [
       [12, 2],
       [16, 3],
       [15, 10],
-      [2, 10],
-      [12, 5],
       [3, 6],
       [16, 6],
+      [3, 6],
     ],
     enemyTypes: [
-      '飞碟',
       '突击体',
-      '攻城体',
+      '突击体',
+      '突击体',
       '重装体',
       '裂爪体',
+      '裂爪体',
+      '裂爪体',
       '狙击体',
-      '突击体',
-      '飞碟',
-      '狙击体',
-      '侦察体',
+      '攻城体',
     ],
-    events: ['surge', 'storm', 'relief'],
+    events: ["surge","storm","relief"],
   },
   {
-    name: '月背校时',
-    mission: 'capture',
-    field: '静海导航台',
-    region: '月背环形山',
-    ground: ['月壤', '碎石带', '环形山', '坑底'],
-    brief: '月背收不到地球的直通信号。夺回陨坑边的导航台，用机械钟校时，为守卫军开辟反攻航道。',
-    aftermath:
-      '新航标第一次闪亮。所有假信号都比它慢九秒，源头是地球轨道上的星环要塞。守卫军沿新航道抵达要塞外环。',
-    art: 'maps/lunar.svg',
-    tiles: [
-      'T..T.......^^^..T.',
-      '.T^^^.....^~~~^...',
-      '.^~~~^...^~~~~~^.T',
-      '.^~~~^...^~~~~~^..',
-      '.^~~~^...^~~~~~^..',
-      '..^^^.TT..^~~~^...',
-      '.T......T..^^^T...',
-      '....T^^^T........T',
-      '..T.^~~~^......T..',
-      '...^~~~~~^.T......',
-      'T.T^~~~~~^...T.T..',
-      '...^~~~~~^....^^^.',
-      '....^~~~^...T^^~^^',
-      'T..T.^^^.....^~~~^',
-      '^^^.......T..^^~^^',
-      '~~~^T.....T...^^^T',
-      '~~~^.......TT.....',
-      '~~~^..............',
-    ],
-    beacon: {
-      x: 2,
-      y: 5,
-    },
+    name: "月背校时",
+    mission: "capture",
+    field: "静海导航台",
+    region: "月背环形山",
+    ground: ["月壤","碎石带","环形山","坑底"],
+    brief: "月背收不到地球的直通信号。夺回陨坑边的导航台，用机械钟校时，为守卫军开辟反攻航道。",
+    aftermath: "新航标第一次闪亮。所有假信号都比它慢九秒，源头是地球轨道上的星环要塞。守卫军沿新航道抵达要塞外环。",
+    art: "maps/lunar.svg",
+    tiles: ["T..T.......^^^..T.",".T^^^.....^~~~^...",".^~~~^...^~~~~~^.T",".^~~~^...^~~~~~^..",".^~~~^...^~~~~~^..","..^^^.TT..^~~~^...",".T......T..^^^T...","....T^^^T........T","..T.^~~~^......T..","...^~~~~~^.T......","T.T^~~~~~^...T.T..","...^~~~~~^....^^^.","....^~~~^...T^^~^^","T..T.^^^.....^~~~^","^^^.......T..^^~^^","~~~^T.....T...^^^T","~~~^.......TT.....","~~~^.............."],
+    beacon: { x: 2, y: 5 },
     allies: [
       [13, 15],
       [16, 14],
@@ -382,57 +323,33 @@ const LEVELS = [
       [3, 15],
       [10, 2],
       [12, 6],
-      [5, 9],
     ],
     enemyTypes: [
-      '狙击体',
+      '侦察体',
+      '侦察体',
+      '侦察体',
+      '侦察体',
       '裂爪体',
-      '重装体',
-      '突击体',
+      '裂爪体',
+      '裂爪体',
       '攻城体',
-      '重装体',
-      '飞碟',
-      '突击体',
-      '裂爪体',
-      '飞碟',
-      '狙击体',
-      '突击体',
+      '攻城体',
+      '攻城体',
+      '攻城体',
     ],
-    events: ['supply', 'terrain', 'interference'],
+    events: ["supply","terrain","interference"],
   },
   {
-    name: '地球反击',
-    mission: 'final',
-    field: '星环要塞',
-    region: '近地太空',
-    ground: ['甲板', '舱壁', '炮台', '透明栈道'],
-    brief: '星环要塞正引导外星舰队发动最后一轮空袭。地球守卫军，攻上环形甲板，击败全部入侵部队！',
-    aftermath: '地球守卫军击败了最后的入侵部队。要塞的发射阵列熄灭，外星舰队撤离地球轨道。南桥重新通车。',
-    art: 'maps/citadel.svg',
-    tiles: [
-      '....^^^TTTT^^.....',
-      '....^^^TTTT^^.....',
-      '..~~~~~||||~~~~~..',
-      '..~~~~~||||~~~~~..',
-      '^^~~^^^....^^~~~^^',
-      '^^~~^^^....^^~~~^^',
-      '^^~~^^^....^^~~~^^',
-      'TT--.........---TT',
-      'TT--.........---TT',
-      'TT~~...TTTT..~~~TT',
-      'TT~~...TTTT..~~~TT',
-      '^^~~^^^....^^~~~^^',
-      '^^~~^^^....^^~~~^^',
-      '..~~~~~||||~~~~~..',
-      '..~~~~~||||~~~~~..',
-      '..~~~~~||||~~~~~..',
-      '....TTT....TT.....',
-      '....TTT....TT.....',
-    ],
-    beacon: {
-      x: 10,
-      y: 7,
-    },
+    name: "地球反击",
+    mission: "final",
+    field: "星环要塞",
+    region: "近地太空",
+    ground: ["甲板","舱壁","炮台","透明栈道"],
+    brief: "星环要塞正引导外星舰队发动最后一轮空袭。地球守卫军，攻上环形甲板，击败全部入侵部队！",
+    aftermath: "地球守卫军击败了最后的入侵部队。要塞的发射阵列熄灭，外星舰队撤离地球轨道。南桥重新通车。",
+    art: "maps/citadel.svg",
+    tiles: ["....^^^TTTT^^.....","....^^^TTTT^^.....","..~~~~~||||~~~~~..","..~~~~~||||~~~~~..","^^~~^^^....^^~~~^^","^^~~^^^....^^~~~^^","^^~~^^^....^^~~~^^","TT--.........---TT","TT--.........---TT","TT~~...TTTT..~~~TT","TT~~...TTTT..~~~TT","^^~~^^^....^^~~~^^","^^~~^^^....^^~~~^^","..~~~~~||||~~~~~..","..~~~~~||||~~~~~..","..~~~~~||||~~~~~..","....TTT....TT.....","....TTT....TT....."],
+    beacon: { x: 10, y: 7 },
     allies: [
       [7, 16],
       [12, 16],
@@ -455,25 +372,23 @@ const LEVELS = [
       [16, 6],
       [9, 4],
       [2, 2],
-      [15, 2],
     ],
     enemyTypes: [
-      '飞碟',
-      '攻城体',
-      '裂爪体',
-      '重装体',
-      '狙击体',
-      '飞碟',
-      '狙击体',
       '突击体',
-      '攻城体',
-      '裂爪体',
       '突击体',
-      '重装体',
-      '狙击体',
-      '飞碟',
+      '突击体',
+      '突击体',
+      '突击体',
+      '突击体',
+      '突击体',
+      '突击体',
+      '突击体',
+      '裂爪体',
+      '裂爪体',
+      '攻城体',
+      '攻城体',
     ],
-    events: ['relief', 'storm', 'terrain'],
+    events: ["relief","storm","terrain"],
   },
 ];
 const initialUnits = [
@@ -662,12 +577,29 @@ function rangeOf(unit) {
   const jammed = unit.team === 'blue' && state.activeEvent?.id === 'interference';
   return Math.max(1, unit.range + effect(unit).range - Number(jammed));
 }
+function campaignBuff(key) {
+  return state.campaign.modifiers[key] || 0;
+}
 function attackPower(unit, cell = unit) {
-  return unit.damage + effect(unit, cell).power + (unit.rallyUntil >= state.turn ? 14 : 0);
+  return (
+    unit.damage +
+    effect(unit, cell).power +
+    (unit.rallyUntil >= state.turn ? 14 : 0) +
+    (unit.team === 'red' ? campaignBuff('attack') : 0)
+  );
 }
 function defenseOf(unit, cell = unit) {
   const status = (unit.shieldTurn === state.turn ? 12 : 0) - (unit.brokenUntil >= state.turn ? 16 : 0);
-  return (unit.defense || 0) + effect(unit, cell).armor + status - (unit.team === 'red' ? 2 : 0);
+  // 黑匣子情报让守卫军提前布防，抵消我方固有的 2 点防御惩罚。
+  const blackbox = unit.team === 'red' && state.campaign.modifiers.bridgeBlackbox ? 2 : 0;
+  return (
+    (unit.defense || 0) +
+    effect(unit, cell).armor +
+    status +
+    blackbox +
+    (unit.team === 'red' ? campaignBuff('defense') : 0) -
+    (unit.team === 'red' ? 2 : 0)
+  );
 }
 function isolated(unit, cell = unit) {
   return !state.units.some(
@@ -678,7 +610,13 @@ function huntBonus(attacker, target, to = target) {
   return attacker.hunt && isolated(target, to) ? attacker.hunt : 0;
 }
 function damageFrom(attacker, target, from = attacker, to = target) {
-  return Math.max(1, attackPower(attacker, from) + huntBonus(attacker, target, to) - defenseOf(target, to));
+  return Math.max(
+    1,
+    attackPower(attacker, from) +
+      huntBonus(attacker, target, to) -
+      defenseOf(target, to) -
+      (attacker.team === 'blue' ? campaignBuff('enemyDamage') : 0),
+  );
 }
 function signed(n) {
   return n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0';
@@ -750,6 +688,7 @@ function preview(cell) {
   byId('mapCoords').textContent = sector(cell) + ' ' + describeGround(unit, cell) + ' · ' + info;
 }
 
+let legacySideOps = new URLSearchParams(location.search).has('legacySideOps');
 const state = {
   campaign: { rewards: [], modifiers: {} },
   sideMission: null,
@@ -757,18 +696,26 @@ const state = {
     return this.outcome !== null;
   },
 };
+function sideOpsRewardTactics() {
+  const ids = new Set();
+  for (const rewardId of state.campaign.rewards) {
+    const op = SideOps.CHAPTER_OPS.find((o) => o.rewardId === rewardId);
+    for (const id of op?.reward?.tactics ?? []) ids.add(id);
+  }
+  return [...ids];
+}
 
 const unitAt = (cell) => state.units.find((u) => u.x === cell.x && u.y === cell.y);
 const sector = ({ x, y }) => String.fromCharCode(65 + x) + (y + 1);
 const seed = new URLSearchParams(location.search).get('seed');
 const aliens = {
-  侦察体: { className: 'scout', maxHp: 85, range: 2, move: 3, damage: 18, defense: 8, hunt: 23 },
-  突击体: { className: 'assault', maxHp: 90, range: 2, move: 2, damage: 24, defense: 8, hunt: 24 },
-  重装体: { className: 'heavy', maxHp: 165, range: 1, move: 1, damage: 32, defense: 16, hunt: 34 },
-  裂爪体: { className: 'claw', maxHp: 85, range: 1, move: 4, damage: 36, defense: 8, hunt: 24 },
-  狙击体: { className: 'sniper', maxHp: 106, range: 4, move: 2, damage: 26, defense: 8, hunt: 21 },
-  攻城体: { className: 'siege', maxHp: 145, range: 3, move: 1, damage: 40, defense: 12, hunt: 24 },
-  飞碟: { className: 'saucer', maxHp: 75, range: 2, move: 7, damage: 26, defense: 6, hunt: 17 },
+  侦察体: { className: 'scout', maxHp: 85, range: 2, move: 3, damage: 18, defense: 8, hunt: 23, moveCost: 1, attackCost: 2 },
+  突击体: { className: 'assault', maxHp: 90, range: 2, move: 2, damage: 24, defense: 8, hunt: 24, moveCost: 2, attackCost: 2 },
+  重装体: { className: 'heavy', maxHp: 165, range: 1, move: 1, damage: 32, defense: 16, hunt: 34, moveCost: 2, attackCost: 2 },
+  裂爪体: { className: 'claw', maxHp: 85, range: 1, move: 4, damage: 36, defense: 8, hunt: 24, moveCost: 2, attackCost: 2 },
+  狙击体: { className: 'sniper', maxHp: 106, range: 4, move: 2, damage: 26, defense: 8, hunt: 21, moveCost: 2, attackCost: 3 },
+  攻城体: { className: 'siege', maxHp: 145, range: 3, move: 1, damage: 40, defense: 12, hunt: 24, moveCost: 2, attackCost: 2 },
+  飞碟: { className: 'saucer', maxHp: 75, range: 2, move: 7, damage: 26, defense: 6, hunt: 17, moveCost: 1, attackCost: 3 },
 };
 function addAlien(name, [x, y]) {
   const spec = aliens[name];
@@ -786,10 +733,51 @@ function addAlien(name, [x, y]) {
   });
   state.requiredKills++;
 }
+// Side-mission rewards can call back into the game to place a reinforcement.
+// The template keeps the same unit model; only the explicit overrides change.
+function spawnSupport(spec, currentState) {
+  const spot = openCell([spec.y, ...(spec.fallbackRows ?? [])]) ?? openCell([]);
+  if (!spot) return null;
+  const template = initialUnits[spec.template];
+  const unit = {
+    ...template,
+    ...spec.overrides,
+    id: spec.id,
+    name: spec.name,
+    team: 'red',
+    x: spot.x,
+    y: spot.y,
+    tactics: [...new Set([...(spec.tactics ?? template.tactics ?? []), 'salvo'])],
+    hp: (spec.overrides?.maxHp ?? template.maxHp),
+    acted: false,
+    movedThisTurn: false,
+  };
+  unit.maxHp = unit.hp;
+  unit.ammo = unit.maxAmmo;
+  unit.energy = unit.maxEnergy;
+  unit.fatigue = 0;
+  currentState.units.push(unit);
+  return unit;
+}
 const commands = byId('unitCommands');
+let commandsTimer = 0;
+let commandsShown = true;
+function showCommands() {
+  commandsShown = true;
+  clearTimeout(commandsTimer);
+  commands.classList.remove('commands-out');
+  if (commands.hidden) {
+    commands.hidden = false;
+    commands.classList.remove('commands-in');
+    void commands.offsetWidth;
+    commands.classList.add('commands-in');
+    commandsTimer = setTimeout(() => commands.classList.remove('commands-in'), 240);
+  }
+}
 function hideCommands() {
   inspectedCell = null;
-  commands.hidden = true;
+  commandsShown = false;
+  clearTimeout(commandsTimer);
   const menu = byId('tacticMenu');
   if (!menu.hidden) {
     menu.hidden = true;
@@ -798,13 +786,28 @@ function hideCommands() {
   byId('tacticButton').setAttribute('aria-expanded', 'false');
   byId('aimBar').hidden = true;
   if (tactics[state.mode]) state.mode = 'select';
+  if (commands.hidden) return;
+  commands.classList.remove('commands-in');
+  commands.classList.add('commands-out');
+  commandsTimer = setTimeout(() => {
+    if (commandsShown) return;
+    commands.hidden = true;
+    commands.classList.remove('commands-out');
+  }, 190);
 }
 byId('hideCommands').onclick = hideCommands;
 function startLevel(level) {
+  if (byId('ending').open) byId('ending').close();
+  if (replay) {
+    cancelAnimationFrame(replay.frame);
+    replay = null;
+    byId('replayBar').hidden = true;
+  }
+  state.outcome = null;
   mapWrap.append(chapterBrief);
   hideCommands();
   if (strike) clearStrike();
-  endReplay();
+  window.battleFx?.clear();
   radio.score('defense');
   radio.announce('brief' + (level + 1), level);
   const base = seed === null ? crypto.getRandomValues(new Uint32Array(1))[0] : Number(seed);
@@ -831,23 +834,52 @@ function startLevel(level) {
     events: [...map.events],
     logs: [],
     units: map.allies.map(([x, y], i) => ({ ...initialUnits[i], hp: initialUnits[i].maxHp, x, y })),
-    sideMission: SideOps.create(level),
+    sideMission: SideOps.create(level, { campaign: !legacySideOps }),
   });
   state.units.forEach((unit) => {
     unit.tactics ??= [];
+    if (unit.team !== 'red') return;
+    if (!unit.tactics.includes('salvo')) unit.tactics.push('salvo');
+    for (const [key, target] of [
+      ['maxHp', 'hp'],
+      ['maxEnergy', 'energy'],
+      ['maxAmmo', 'ammo'],
+    ]) {
+      const bonus = campaignBuff(key);
+      if (bonus) {
+        unit[key] += bonus;
+        unit[target] = unit[key];
+      }
+    }
+    for (const id of ['mark', 'mend', 'overwatch', 'battery', 'lock']) {
+      if (sideOpsRewardTactics().includes(id) && !unit.tactics.includes(id)) unit.tactics.push(id);
+    }
   });
+  // One baseline reinforcement each chapter keeps a no-side-op run playable.
+  spawnSupport({
+    id: 'militia-scout', template: 0, name: '民兵侦察组',
+    x: 2, y: 7, fallbackRows: [6, 7],
+    overrides: { damage: 28, maxHp: 90, move: 4 },
+    tactics: ['rush', 'mark'],
+  }, state);
+  for (const spec of (state.campaign?.activeSupport ?? []).slice(0, SideOps.SUPPORT_CAPS[level] ?? 0))
+    spawnSupport(spec, state);
   state.orders = ordersPerTurn();
   map.enemyTypes.forEach((type, i) => addAlien(type, map.enemies[i]));
   cancelGesture();
-  cancelAnimationFrame(collapseFrame);
   if (reliefLevel !== level) {
     relief = buildRelief(map);
     reliefLevel = level;
   }
-  backdrop.src = map.art;
+  // Inlined data URL keeps the canvas untainted so its frame can be mirrored
+  // into a DOM image on WebViews that do not composite canvas content.
+  const artName = map.art.split('/').pop().replace(/\.svg$/, '.png');
+  backdrop.src = window.MAP_ART?.[artName] ?? map.art;
   byId('mapScale').textContent = `${map.tiles.length} × ${map.tiles.length}`;
   byId('navigation').hidden = map.tiles.length <= 8;
   canvas.classList.toggle('scrollable', map.tiles.length > 8);
+  camera.spanY = Math.min(MIN_PORTRAIT_ROWS, map.tiles.length);
+  canvasMirror.style.transform = '';
   focusCell(selectedUnit());
   byId('mapTitle').textContent = map.field;
   byId('mapRegion').textContent = map.region;
@@ -862,9 +894,16 @@ function startLevel(level) {
   byId('beaconGoal').hidden = !capture;
   byId('chapter').textContent = '第 ' + (level + 1) + ' 章 · ' + map.name;
   byId('story').textContent = map.brief;
+  byId('briefSaveButton').textContent = '保存关卡';
+  chapterBrief.hidden = false;
+  clearTimeout(commandsTimer);
+  commandsShown = false;
+  commands.hidden = true;
+  commands.classList.remove('commands-in', 'commands-out');
+  byId('briefDismiss').focus({ preventScroll: true });
   canvas.setAttribute('aria-label', map.field + '战术地图，' + byId('mapTarget').textContent);
   log(map.name + '：' + byId('mapTarget').textContent);
-  if (state.sideMission && state.turn >= 2) SideOps.trigger(state, 'turn');
+  SideOps.checkTrigger(state, 'start');
   const opening = defending ? enemyTurn() : null;
   if (state.gameOver) return;
   selectUnit(selectedUnit());
@@ -875,7 +914,7 @@ function startLevel(level) {
       '外星入侵军先攻 · ' + opening.moved + ' 队推进',
       level === 2
         ? '飞碟能越过部队，一回合飞 7 格。点飞碟查看飞行范围。'
-        : '蓝色虚线标出敌军来路。可看完行动，或点「跳过」直接指挥。',
+        : '蓝色虚线标出敌军来路。',
     );
     drawMap();
   }
@@ -895,6 +934,15 @@ function enemyUnits() {
 function distance(a, b) {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
+// Highlighted tactic tiles use the same distance and axis rules as tacticTarget,
+// so touch input can arm a target from the orange range overlay without mismatch.
+function tacticInRange(unit, id, cell) {
+  const spec = tactics[id];
+  if (!unit || !cell || !spec || distance(unit, cell) > spec.range) return false;
+  if (spec.group === '增益') return Boolean(unitAt(cell));
+  if (id === 'pierce') return (unit.x === cell.x || unit.y === cell.y) && Boolean(unitAt(cell));
+  return Boolean(unitAt(cell));
+}
 function log(message) {
   state.logs.unshift({ message });
   if (state.logs.length > 30) state.logs.length = 30;
@@ -906,46 +954,96 @@ function setReadout(title, text) {
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  const pixels = Math.round(rect.width * dpr);
-  if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  camera.spanY = viewSpans().sy;
   drawMap();
 }
 
-const camera = { x: 0, y: 0, span: 8 };
+const camera = { x: 0, y: 0, span: 8, spanY: 8 };
+window.battleCamera = camera;
+
 const wideScreen = matchMedia('(min-width: 1080px)');
+const portraitLayout = matchMedia('(max-width: 600px) and (orientation: portrait)');
+// Cells stay square. Portrait fills the tall viewport with the whole map.
+function portraitRows() {
+  return state.terrain.length;
+}
+// Square cells are sized to fill the viewport height, so the visible row count
+// can never exceed the map's row count without leaving blank space.
+function maxPortraitSpan() {
+  return state.terrain.length;
+}
+const MIN_PORTRAIT_ROWS = 8;
+function viewSpans() {
+  const edge = state.terrain.length;
+  if (!portraitLayout.matches) return { sx: camera.span, sy: camera.span };
+  const rect = canvas.getBoundingClientRect();
+  const rows = Math.max(2, Math.min(edge, camera.spanY));
+  const size = rect.height / rows;
+  const sx = rect.width ? Math.max(2, Math.min(edge, Math.round(rect.width / size))) : edge;
+  return { sx, sy: rows };
+}
 function normalSpan() {
+  if (portraitLayout.matches) {
+    const rect = canvas.getBoundingClientRect();
+    const edge = state.terrain.length;
+    // Cell size is height/spanY, so the visible columns are width/cell.
+    return Math.max(3, Math.min(edge, Math.round((rect.width * camera.spanY) / rect.height)));
+  }
   return Math.min(state.terrain.length, wideScreen.matches ? 12 : 8);
 }
-wideScreen.onchange = () => {
+function onViewChange() {
   endReplay();
-  focusCell(selectedUnit() ?? state.fallen.at(-1));
-};
+}
+wideScreen.onchange = onViewChange;
+portraitLayout.onchange = onViewChange;
 let relief, reliefLevel;
 const backdrop = new Image();
 backdrop.onload = drawMap;
 function panTo(x, y) {
-  const limit = state.terrain.length - camera.span;
-  camera.x = Math.max(0, Math.min(limit, x));
-  camera.y = Math.max(0, Math.min(limit, y));
+  const { sx, sy } = viewSpans();
+  camera.spanY = sy;
+  camera.x = Math.max(0, Math.min(state.terrain.length - sx, x));
+  // Zoomed out the map is shorter than the viewport; pin it to the top so the
+  // extra space stays below the board instead of blanking the top HUD area.
+  camera.y = Math.max(0, Math.min(state.terrain.length - sy, y));
 }
 function focusCell(cell, span = normalSpan()) {
   camera.span = span;
-  const offset = Math.floor((span - 1) / 2);
-  panTo(cell.x - offset, cell.y - offset);
-  byId('zoomIn').disabled = span === 4;
-  byId('zoomOut').disabled = span === state.terrain.length;
-  byId('overview').textContent = span === state.terrain.length ? '局部' : '全图';
+  const { sx, sy } = viewSpans();
+  const offsetX = Math.floor((sx - 1) / 2);
+  const offsetY = Math.floor((sy - 1) / 2);
+  const targetY = portraitLayout.matches
+    ? Math.max(0, Math.min(state.terrain.length - sy, cell.y - offsetY))
+    : cell.y - offsetY;
+  panTo(cell.x - offsetX, targetY);
   syncSideMissionMarkers();
   drawMap();
 }
+function syncZoomButtons() {
+  const zoomedOut = portraitLayout.matches
+    ? camera.spanY >= maxPortraitSpan()
+    : camera.span === state.terrain.length;
+  byId('zoomIn').disabled = camera.span === 4;
+  byId('zoomOut').disabled = zoomedOut;
+  byId('overview').textContent = zoomedOut ? '局部' : '全图';
+}
 function cellSize() {
-  return canvas.getBoundingClientRect().width / camera.span;
+  const rect = canvas.getBoundingClientRect();
+  if (portraitLayout.matches && camera.spanY) return rect.height / camera.spanY;
+  return rect.width / camera.span;
 }
 function cellAt(event) {
   const rect = canvas.getBoundingClientRect();
-  const x = Math.floor(camera.x + ((event.clientX - rect.left) * camera.span) / rect.width);
-  const y = Math.floor(camera.y + ((event.clientY - rect.top) * camera.span) / rect.height);
+  const size = cellSize();
+  const x = Math.floor(camera.x + (event.clientX - rect.left) / size);
+  const y = Math.floor(camera.y + (event.clientY - rect.top) / size);
   if (x >= 0 && x < state.terrain.length && y >= 0 && y < state.terrain.length) return { x, y };
 }
 function tileCenter(x, y, size) {
@@ -992,7 +1090,7 @@ function drawTopdownDepth(size) {
   ctx.restore();
 }
 function drawMiniMap() {
-  if (!missionHud.open) return;
+  if (!missionHud.open || !state.terrain.length) return;
   const size = mini.canvas.width;
   const step = size / state.terrain.length;
   mini.fillStyle = '#132b3c';
@@ -1016,18 +1114,19 @@ function drawMiniMap() {
     mini.strokeStyle = u.id === state.selected ? '#fff' : '#071522';
     mini.stroke();
   }
-  mini.strokeStyle = '#92fff0';
-  mini.lineWidth = 4;
-  const span = camera.span * step - 4;
-  mini.strokeRect(camera.x * step + 2, camera.y * step + 2, span, span);
+  mini.strokeStyle = '#4fae9f';
+  mini.lineWidth = 2;
+  const { sx, sy } = viewSpans();
+  mini.strokeRect(camera.x * step + 2, camera.y * step + 2, sx * step - 4, sy * step - 4);
 }
-function drawMap() {
+function drawMap(forceMirror = false) {
   const size = cellSize(),
     edge = state.terrain.length;
+  const { sx, sy } = viewSpans();
+  syncZoomButtons();
   syncSideMissionMarkers();
   drawMiniMap();
-  const width = size * camera.span;
-  ctx.clearRect(0, 0, width, width);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.translate(-camera.x * size, -camera.y * size);
   if (backdrop.naturalWidth) ctx.drawImage(backdrop, 0, 0, size * edge, size * edge);
@@ -1039,7 +1138,7 @@ function drawMap() {
   const menu = byId('tacticMenu');
   if (!menu.hidden) {
     const id = menu.dataset.preview;
-    drawRange(unit, tactics[id].range, id);
+    if (tactics[id]) drawRange(unit, tactics[id].range, id);
   } else if (state.flightPreview) {
     drawRange(state.flightPreview, state.flightPreview.move, 'flight');
   } else if (!replay && !strike && !state.gameOver && !unit.acted) {
@@ -1075,15 +1174,12 @@ function drawMap() {
         }
       }
     }
-    if (state.collapseHit?.start && !strike) {
-      const { x, y } = state.hazard;
-      const fade = (performance.now() - state.collapseHit.start) / 1050;
-      if (fade < 1) drawAmount(tileCenter(x, y, size), size, state.collapseHit.loss, fade, false);
-    }
     if (strike) drawStrike(size);
   }
   ctx.restore();
   drawCoordinateLabels(size);
+  window.battleFx?.refresh();
+  mirrorFrame(forceMirror);
 }
 
 // Replay a private snapshot. Skipping or pausing must never apply damage twice.
@@ -1091,13 +1187,19 @@ let replay = null;
 function endReplay() {
   if (!replay) return;
   cancelAnimationFrame(replay.frame);
+  if (portraitLayout.matches) {
+    mirrorLowRes = false;
+    drawMap(true);
+  }
   radio.endEnemyVoice();
   Object.assign(camera, replay.view);
   replay = null;
   byId('replayBar').hidden = true;
+  byId('replayBar').classList.remove('replay-collapsed');
   byId('squadHud').hidden = state.gameOver;
   byId('squadHud').prepend(turnChip);
   turnChip.classList.remove('replaying');
+  turnChip.setAttribute('aria-expanded', String(!squadCollapsed));
   if (state.outcome === 'defeat') {
     finishBattle('defeat');
     renderAll();
@@ -1105,6 +1207,7 @@ function endReplay() {
   }
   radio.score('defense');
   byId('phaseLabel').textContent = '我方回合';
+  if (!strike && selectedUnit()) showCommands();
   drawMap();
   showCollapseHit();
 }
@@ -1119,10 +1222,13 @@ function playEnemyActions({ actions, actors }) {
   state.enemyActions = actions;
   if (!actions.length) return;
   replay = { actors, view: { ...camera }, index: 0 };
+  if (portraitLayout.matches) mirrorLowRes = true;
   byId('squadHud').hidden = true;
   byId('replayBar').hidden = false;
-  byId('replayBar').prepend(turnChip);
+  byId('replayBar').classList.add('replay-collapsed');
+  mapWrap.append(turnChip);
   turnChip.classList.add('replaying');
+  turnChip.setAttribute('aria-expanded', 'false');
   byId('phaseLabel').textContent = '敌军回合';
   radio.score('invasion');
   startEnemyAction();
@@ -1164,9 +1270,13 @@ function startEnemyAction() {
     const aim = target ? Math.min(1, Math.max(0, (elapsed - arrival + 150) / 500)) : 0;
     const x = actor.x + (target ? ((target.x - actor.x) * aim) / 2 : 0);
     const y = actor.y + (target ? ((target.y - actor.y) * aim) / 2 : 0);
+    const centerX = portraitLayout.matches ? (viewSpans().sx - 1) / 2 : (camera.span - 1) / 2;
+    const targetY = portraitLayout.matches
+      ? -Math.floor((viewSpans().sy - state.terrain.length) / 2)
+      : y - (camera.span - 1) / 2;
     panTo(
-      origin.x + (x - (camera.span - 1) / 2 - origin.x) * ease,
-      origin.y + (y - (camera.span - 1) / 2 - origin.y) * ease,
+      origin.x + (x - centerX - origin.x) * ease,
+      origin.y + (targetY - origin.y) * ease,
     );
     let phase = action.frozen ? '冰封' : reload ? '待命' : '就位';
     if (progress < 1) phase = elapsed < 560 ? '准备移动' : '推进';
@@ -1178,13 +1288,20 @@ function startEnemyAction() {
     if (phase !== r.phase) {
       r.phase = phase;
       status.textContent = label + phase;
-      if (phase === '推进') radio.unitCue(actor, 'move', action.flying ? 'saucer' : 'foot');
+      if (phase === '推进') {
+        radio.unitCue(actor, 'move', action.flying ? 'saucer' : 'foot');
+        window.battleFx?.move(path);
+      }
       if (phase === '待命') radio.unitCue(actor, 'recover', 'reload');
-      if (phase === '开火') radio.unitCue(actor, 'attack', 'enemy');
+      if (phase === '开火') {
+        radio.unitCue(actor, 'attack', 'enemy');
+        if (target) window.battleFx?.shot(actor, target, 'damage');
+      }
       if (phase === '命中') {
         r.hit = true;
         victim.hp -= action.damage;
         status.textContent = label + victim.name + ' −' + action.damage + (victim.hp ? '' : ' 阵亡');
+        window.battleFx?.impact(victim, 'damage', action.damage, !victim.hp);
         if (!victim.hp) radio.cue('loss', 'lost', 3);
         else radio.sound('blast');
       }
@@ -1227,7 +1344,6 @@ function drawReplay(size) {
       ctx.stroke();
     } else {
       drawWeaponFx(ctx, size, from, to, actor.className, projectile, replay.fade, !replay.victim.hp);
-      if (hit) drawAmount(to, size, action.damage, replay.fade, false);
     }
   }
   ctx.restore();
@@ -1348,7 +1464,11 @@ function drawCoordinateLabels(size) {
   ctx.shadowBlur = 3;
   ctx.font = 'bold ' + Math.max(9, Math.min(13, size * 0.18)) + 'px sans-serif';
   ctx.textAlign = 'center';
-  for (let i = 0; i < state.terrain.length; i++) {
+  // Drawn after restore(), so these are viewport coordinates: subtract the
+  // camera offset once. Drawing inside the translated space double-shifted the
+  // labels and pushed G/H off screen when the map was panned right.
+  const edge = state.terrain.length;
+  for (let i = 0; i < edge; i++) {
     ctx.fillText(String.fromCharCode(65 + i), (i - camera.x + 0.5) * size, 12);
     ctx.fillText(String(i + 1), 9, (i - camera.y + 0.56) * size);
   }
@@ -1505,9 +1625,7 @@ function drawRange(unit, range, mode) {
         const gap = distance(unit, cell);
         if (gap > range || (gap === 0 && !unit.healing)) continue;
       } else if (tactic) {
-        const gap = distance(unit, cell);
-        if (gap > range || (!gap && tactics[mode].group !== '增益')) continue;
-        if (mode === 'pierce' && x !== unit.x && y !== unit.y) continue;
+        if (!tacticInRange(unit, mode, cell)) continue;
         ctx.fillStyle = 'rgba(255, 139, 24, .35)';
         ctx.strokeStyle = '#ffab42';
         ctx.lineWidth = 2;
@@ -1808,9 +1926,12 @@ function renderRoster() {
 }
 function commandUnit(unit) {
   selectUnit(unit);
-  commands.hidden = false;
+  showCommands();
   radio.unitCue(unit, 'select', 'select');
-  focusCell(unit);
+  const firstAction = [byId('moveButton'), byId('attackButton'), byId('tacticButton'), byId('recoverButton')].find(
+    (button) => !button.disabled,
+  );
+  firstAction?.focus({ preventScroll: true });
 }
 byId('nextUnit').onclick = () => {
   if (strike) return;
@@ -1859,37 +1980,62 @@ function renderSideMission() {
     panel.hidden = true;
     return;
   }
-  panel.hidden = mission.status === 'hidden';
-  if (mission.status !== 'hidden') {
-    const progress = SideOps.progress(state);
-    byId('sideMissionTitle').textContent =
-      mission.status === 'complete'
-        ? '桥下黑匣子 · 已完成'
-        : mission.status === 'failed'
-          ? '桥下黑匣子 · 已失联'
-          : '桥下黑匣子';
-    byId('sideMissionProgress').textContent = progress.text;
-    byId('sideMissionStatus').textContent =
-      mission.status === 'active'
-        ? `限时至第 ${mission.deadlineTurn} 回合`
+  const isOp = mission.kind === 'op';
+  panel.hidden = false;
+  const progress = SideOps.progress(state);
+  const suffix =
+    mission.status === 'complete' ? ' · 已完成' : mission.status === 'failed' ? ' · 已失联' : '';
+  byId('sideMissionTitle').textContent = mission.title + suffix;
+  byId('sideMissionProgress').textContent = progress.text;
+  byId('sideMissionStatus').textContent =
+    mission.status === 'hidden'
+      ? isOp
+        ? `副本待触发：${mission.triggerText}`
+        : '探索待触发：抵达地图上的残骸并探索'
+      : mission.status === 'active'
+        ? isOp
+          ? '副本进行中 · 完成全部阶段获战役支援'
+          : mission.deadlineTurn == null
+            ? '无时限 · 探索即得支援'
+            : `限时至第 ${mission.deadlineTurn} 回合`
         : mission.status === 'complete'
-          ? '战役修正已获得'
+          ? '战役奖励已获得'
           : '不影响主线';
-  }
-  const visible = mission.points.filter((point) => !mission.searched.includes(point.id));
-  for (const point of visible) {
-    const marker = document.createElement('span');
-    marker.className =
-      'side-mission-marker side-mission-marker--wreck' +
-      (mission.status === 'hidden' ? ' side-mission-marker--undiscovered' : '');
-    marker.dataset.x = point.x;
-    marker.dataset.y = point.y;
-    marker.title = mission.status === 'hidden' ? '可探索地点' : point.label;
-    marker.innerHTML = iconSvg('wreck', { animated: mission.status === 'active' });
-    markers.append(marker);
+  if (isOp) {
+    if (mission.status !== 'complete') {
+      const step = mission.steps[mission.step];
+      if (step && !step.kind) {
+        const marker = document.createElement('span');
+        marker.className =
+          'side-mission-marker side-mission-marker--wreck' +
+          (mission.status === 'hidden' ? ' side-mission-marker--undiscovered' : '');
+        marker.dataset.x = step.x;
+        marker.dataset.y = step.y;
+        marker.title = mission.status === 'hidden' ? `副本目标 · ${mission.triggerText}` : step.label;
+        marker.innerHTML = iconSvg(mission.status === 'hidden' ? 'search' : 'flag', {
+          animated: mission.status === 'active',
+        });
+        markers.append(marker);
+      }
+    }
+  } else {
+    const visible = mission.points.filter((point) => !mission.searched.includes(point.id));
+    for (const point of visible) {
+      const marker = document.createElement('span');
+      marker.className =
+        'side-mission-marker side-mission-marker--wreck' +
+        (mission.status === 'hidden' ? ' side-mission-marker--undiscovered' : '');
+      marker.dataset.x = point.x;
+      marker.dataset.y = point.y;
+      marker.title = mission.status === 'hidden' ? '可探索地点' : point.label;
+      marker.innerHTML = iconSvg('search', { animated: mission.status === 'active' });
+      markers.append(marker);
+    }
   }
   if (
     mission.status === 'active' &&
+    mission.extract &&
+    mission.extractionPoint &&
     mission.searched.length === mission.points.length &&
     !mission.extraction
   ) {
@@ -1905,13 +2051,13 @@ function renderSideMission() {
 function syncSideMissionMarkers() {
   const markers = byId('sideMissionMarkers');
   if (!markers || !state.sideMission) return;
-  const span = camera.span;
+  const { sx, sy } = viewSpans();
   for (const marker of markers.children) {
     const x = Number(marker.dataset.x);
     const y = Number(marker.dataset.y);
-    marker.style.left = `${((x - camera.x + 0.5) / span) * 100}%`;
-    marker.style.top = `${((y - camera.y + 0.5) / span) * 100}%`;
-    marker.hidden = x < camera.x || y < camera.y || x >= camera.x + span || y >= camera.y + span;
+    marker.style.left = `${((x - camera.x + 0.5) / sx) * 100}%`;
+    marker.style.top = `${((y - camera.y + 0.5) / sy) * 100}%`;
+    marker.hidden = x < camera.x || y < camera.y || x >= camera.x + sx || y >= camera.y + sy;
   }
 }
 function renderAll() {
@@ -1935,6 +2081,7 @@ function renderAll() {
           : '战区内的入侵军已全部击退。'
         : '击败战区内所有外星入侵军。';
   byId('enemyProgress').textContent = `${state.kills} / ${enemyGoal}`;
+  syncBeaconControl();
   byId('objectiveProgress').textContent = state.controlled ? '1 / 1' : '0 / 1';
   byId('objectiveCheck').textContent = state.controlled ? '✓' : '○';
   byId('objectiveCheck').className = `objective-check ${state.controlled ? 'done' : ''}`;
@@ -2002,7 +2149,7 @@ function handleMap(cell) {
       return attack(active, target);
     }
     radio.unitCue(target, 'select', 'select');
-    commands.hidden = false;
+    showCommands();
     return selectUnit(target);
   }
   hideCommands();
@@ -2015,6 +2162,7 @@ function handleMap(cell) {
     if ((state.mode === 'attack' || (state.mode === 'select' && active.movedThisTurn)) && canAttack(active)) {
       return attack(active, target);
     }
+    if (target.team === 'red' && hasAction(target)) return commandUnit(target);
     if (target.className === 'saucer') {
       state.flightPreview = target;
       radio.cue('saucer', 'saucer', 2);
@@ -2054,6 +2202,9 @@ function handleMap(cell) {
   state.collapseHit = null;
   active.savedMove = 0;
   const cost = moveCost(active, cell);
+  const movePath = [];
+  for (let step = route; step; step = step.parent) movePath.push({ x: step.x, y: step.y });
+  window.battleFx?.move(movePath.reverse());
   active.x = cell.x;
   active.y = cell.y;
   active.energy -= cost;
@@ -2071,12 +2222,16 @@ function handleMap(cell) {
   radio.unitCue(active, 'move', movement);
   active.fatigue = Math.min(100, active.fatigue + 8);
   state.mode = 'select';
-  commands.hidden = false;
+  showCommands();
   log(active.name + ' 抵达 ' + sector(cell) + '，精力 −' + cost + '。');
   if (LEVELS[state.level].mission === 'capture' && !distance(cell, state.beacon)) {
-    state.controlled = true;
-    radio.cue('beacon', 'beacon', 3);
-    log('已控制 ' + sector(state.beacon) + ' 信标。');
+    if (!state.controlled) {
+      state.controlled = true;
+      radio.cue('beacon', 'beacon', 3);
+      log('已控制 ' + sector(state.beacon) + ' 信标。');
+      SideOps.checkTrigger(state, 'beacon');
+      SideOps.onEvent(state, 'beacon');
+    }
   }
   setReadout(
     onCollapse(active)
@@ -2103,8 +2258,17 @@ function exploreSideMission() {
     if (spot) addAlien('突击体', [spot.x, spot.y]);
     log('残骸搜索触发伏击。');
   } else if (result.complete) {
-    SideOps.reward(state);
-    log('黑匣子已送达撤离点，获得战役修正。');
+    const granted = result.granted ?? SideOps.reward(state, spawnSupport);
+    log(
+      granted
+        ? `${state.sideMission.title} 已完成，获得战役支援与强化。`
+        : `${state.sideMission.title} 已完成。`,
+    );
+  } else if (result.kind === 'search' && result.step != null) {
+    log(
+      `${result.point.label}：${state.sideMission.title} 进入第 ${result.step + 1} 阶段 · ` +
+        state.sideMission.steps[result.step].hint,
+    );
   } else log('已搜索 ' + result.point.label + '。');
   finishAction();
 }
@@ -2130,6 +2294,7 @@ function playStrike(attacker, target, healing, tactic = null) {
   const amount = tactic ? 0 : strikeAmount(attacker, target);
   const shot = { attacker, target, kind, weapon, amount, tactic, elapsed: 0, hit: false };
   strike = shot;
+  if (portraitLayout.matches) mirrorLowRes = true;
   state.mode = 'select';
   renderUnit();
   renderRoster();
@@ -2146,18 +2311,25 @@ function playStrike(attacker, target, healing, tactic = null) {
     kind === 'heal' ? 'heal' : 'shot',
   );
   byId('replayStatus').textContent = `${attacker.name} · ${action} → ${target.name}`;
+  const origins = tactic?.volleys ?? [attacker];
   if (
-    attacker.x < camera.x ||
-    attacker.y < camera.y ||
-    attacker.x >= camera.x + camera.span ||
-    attacker.y >= camera.y + camera.span
+    origins.some(
+      (u) => u.x < camera.x || u.y < camera.y || u.x >= camera.x + camera.span || u.y >= camera.y + camera.span,
+    )
   ) {
+    const mid = origins.reduce((acc, u) => ({ x: acc.x + u.x, y: acc.y + u.y }), { x: 0, y: 0 });
     panTo(
-      Math.round((attacker.x + target.x + 1 - camera.span) / 2),
-      Math.round((attacker.y + target.y + 1 - camera.span) / 2),
+      Math.round((mid.x / origins.length + target.x + 1 - camera.span) / 2),
+      Math.round((mid.y / origins.length + target.y + 1 - camera.span) / 2),
     );
   }
   radio.sound(weapon.sound);
+  if (tactic?.volleys) {
+    window.battleFx?.salvo(tactic.volleys, target, 'tactic');
+    for (const shooter of tactic.volleys) radio.unitCue(shooter, 'attack', 'shot');
+  } else {
+    window.battleFx?.shot(attacker, target, tactic ? 'tactic' : healing ? 'heal' : 'damage');
+  }
   let last = performance.now();
   function frame(now) {
     shot.elapsed += Math.min(80, Math.max(0, now - last));
@@ -2172,6 +2344,10 @@ function playStrike(attacker, target, healing, tactic = null) {
 function clearStrike() {
   cancelAnimationFrame(strike.frame);
   strike = null;
+  if (portraitLayout.matches) {
+    mirrorLowRes = false;
+    drawMap(true);
+  }
   byId('rosterList').inert = false;
   byId('navigation').inert = false;
   byId('mapZoom').inert = false;
@@ -2190,21 +2366,6 @@ function drawStrike(size) {
   const fade = hit ? Math.min(1, (elapsed - weapon.flight) / 560) : -1;
   if (strike.tactic) return drawTacticStrike(size, from, t, fade, strike.tactic);
   drawWeaponFx(ctx, size, from, to, kind, t, fade, !target.hp);
-  if (hit) drawAmount(to, size, amount, fade, kind === 'heal');
-}
-function drawAmount(to, size, amount, fade, heal) {
-  ctx.save();
-  ctx.globalAlpha = replay ? 1 : Math.min(1, (1 - fade) * 4);
-  ctx.textAlign = 'center';
-  ctx.font = `bold ${Math.max(16, size * 0.4)}px sans-serif`;
-  ctx.strokeStyle = '#101822';
-  ctx.lineWidth = 5;
-  ctx.fillStyle = heal ? '#65ffbf' : '#ffe598';
-  const label = (heal ? '+' : '−') + amount;
-  const baseline = Math.max(camera.y * size + Math.max(19, size * 0.4), to.y - size * (0.31 + fade * 0.42));
-  ctx.strokeText(label, to.x, baseline);
-  ctx.fillText(label, to.x, baseline);
-  ctx.restore();
 }
 function attack(attacker, target) {
   const healing = target.team === attacker.team;
@@ -2225,12 +2386,14 @@ function attack(attacker, target) {
   attacker.fatigue = Math.min(100, attacker.fatigue + 10);
   playStrike(attacker, target, healing);
 }
-function harmEnemy(target, amount) {
-  target.hp -= amount;
-  if (target.hp) return;
+function harmEnemy(target, amount, attacker = null) {
+  target.hp = Math.max(0, target.hp - amount);
+  if (target.hp > 0) return;
   state.units.splice(state.units.indexOf(target), 1);
   state.kills++;
   log(target.name + ' 已退出战场。');
+  radio.killCue(attacker);
+  SideOps.onEvent(state, 'kill');
 }
 function applyStrike() {
   const { attacker, target, amount, kind } = strike;
@@ -2238,6 +2401,7 @@ function applyStrike() {
   if (strike.tactic) return applyTactic(strike);
   if (kind === 'heal') {
     target.hp += amount;
+    window.battleFx?.impact(target, 'heal', amount);
     renderUnit();
     renderRoster();
     const action = attacker === target ? '自疗' : '治疗';
@@ -2247,7 +2411,9 @@ function applyStrike() {
     byId('replayStatus').textContent = report;
     return;
   }
-  harmEnemy(target, amount);
+  harmEnemy(target, amount, attacker);
+  const destroyed = target.hp === 0;
+  window.battleFx?.impact(target, 'damage', amount, destroyed);
   radio.sound(target.hp ? 'impact' : 'blast');
   byId('replayStatus').textContent = `${attacker.name} 命中 ${target.name} −${amount}`;
   log(`${attacker.name} 命中 ${target.name}，造成 ${amount} 点损伤。`);
@@ -2278,20 +2444,26 @@ function firingScore(enemy, cell, target, targets, focus) {
     else if (gap <= squad.move && squad.maxEnergy >= squad.attackCost + squad.moveCost)
       danger += damageFrom(squad, enemy, squad, cell) * 0.2;
   }
-  const priority = target.healing ? 10 : target.className === 'rail' ? 7 : 0;
-  const focusBonus = focus.has(target) ? 24 : 0;
+  const priority = target.healing ? 16 : target.className === 'rail' ? 11 : 0;
+  const focusBonus = focus.has(target) ? 16 : 0;
   const exposed = danger >= enemy.hp ? 32 : 0;
   const hazardRisk = onCollapse(cell) ? (enemy.hp <= collapseCost(enemy) ? 500 : 80) : 0;
   const safety = terrain.armor * 2 - danger * (ranged ? 0.55 : 0.22) - exposed - hazardRisk;
   const spacing = ranged ? distance(cell, target) * 3 : 0;
+  const beaconGuard =
+    LEVELS[state.level].mission === 'capture' && distance(cell, state.beacon) === 0 ? 26 : 0;
+  // Coordinate fire: stack damage on the squad most likely to fall this turn.
+  const finishing = damage >= target.hp ? 60 : fragile * 45;
   return (
     (lethal ? 1000 : 0) +
     fragile * 40 +
+    finishing +
     focusBonus +
     priority +
     damage * 2 +
     safety +
-    spacing -
+    spacing +
+    beaconGuard -
     cell.steps * 0.6
   );
 }
@@ -2312,7 +2484,7 @@ function planPursuit(enemy, targets, focus, followUp) {
       let score = firingScore(enemy, cell, target, targets, focus);
       if (followUp && cell.steps <= enemy.move) {
         const left = target.hp - damageFrom(enemy, target, cell);
-        if (left > 0 && left <= followUp.get(target)) score += 110;
+        if (left > 0 && left <= followUp.get(target)) score += 80;
       }
       if (score > bestScore) {
         bestScore = score;
@@ -2368,6 +2540,9 @@ function enemyTurn() {
   );
   for (const shotsByTarget of projections)
     for (const [target, damage] of shotsByTarget) followUp.set(target, followUp.get(target) + damage);
+  // Pre-commit the squad that this turn's combined fire can actually eliminate.
+  for (const target of targets)
+    if (followUp.get(target) >= target.hp) focus.add(target);
   const living = enemyUnits();
   for (const [index, enemy] of living.entries()) {
     if (!targets.length) break;
@@ -2375,7 +2550,7 @@ function enemyTurn() {
     const actorIndex = actors.findIndex((u) => u.team === 'blue' && u.x === enemy.x && u.y === enemy.y);
     if (enemy.frozenTurn === state.turn) {
       actions.push({ actor: actorIndex, path: [{ x: enemy.x, y: enemy.y }], mobility: 0, frozen: true });
-      log(enemy.name + ' 被冰封，无法行动。');
+      log(enemy.name + ' 被定身，无法行动。');
       continue;
     }
     if (!enemy.ammo) {
@@ -2437,7 +2612,6 @@ function enemyTurn() {
     }
     if (!selectedUnit()) {
       state.selected = targets[0].id;
-      focusCell(targets[0]);
     }
   }
   return { actions, actors, moved, shots, reloaded, losses: state.fallen.length - previousLosses };
@@ -2471,7 +2645,8 @@ function randomIndex(length) {
 }
 function openCell(rows) {
   const options = [];
-  for (const y of rows)
+  for (const y of rows) {
+    if (y < 0 || y >= state.terrain[0].length) continue;
     for (let x = 0; x < state.terrain.length; x++) {
       if (
         !unitAt({ x, y }) &&
@@ -2480,6 +2655,7 @@ function openCell(rows) {
       )
         options.push({ x, y });
     }
+  }
   return options[randomIndex(options.length)];
 }
 function applyEvent(id) {
@@ -2558,18 +2734,14 @@ function triggerRandomEvent() {
   radio.cue('alert', id, 2);
   log(title + '：' + body);
 }
-let collapseFrame;
 function showCollapseHit() {
   if (!state.collapseHit || state.collapseHit.start) return;
   const hit = state.collapseHit;
   hit.start = performance.now();
-  function animate(now) {
-    if (hit !== state.collapseHit) return;
-    if (now - hit.start >= 1050) state.collapseHit = null;
-    else collapseFrame = requestAnimationFrame(animate);
-    drawMap();
-  }
-  collapseFrame = requestAnimationFrame(animate);
+  if (state.hazard) window.battleFx?.impact(state.hazard, 'damage', hit.loss, false);
+  window.setTimeout(() => {
+    if (hit === state.collapseHit) state.collapseHit = null;
+  }, 900);
 }
 // One persistent fault. Charge only the faction ending its turn, never a replay frame.
 function resolveCollapse(team) {
@@ -2585,14 +2757,15 @@ function resolveCollapse(team) {
   state.units.splice(state.units.indexOf(unit), 1);
   if (team === 'blue') {
     state.kills++;
+    radio.killCue(selectedUnit());
+    SideOps.onEvent(state, 'kill');
     checkOutcome();
   } else {
     state.fallen.push(unit);
     if (unit.id === state.selected) {
       const next = redUnits()[0];
       state.selected = next?.id ?? null;
-      if (next) focusCell(next);
-      else finishBattle('defeat');
+      if (!next) finishBattle('defeat');
     }
   }
 }
@@ -2625,6 +2798,7 @@ function endTurn(automatic = false) {
     if (action) action.collapsed = stranded.name;
   }
   resolveCollapse('blue');
+  syncBeaconControl();
   if (state.gameOver) {
     renderAll();
     showCollapseHit();
@@ -2633,7 +2807,8 @@ function endTurn(automatic = false) {
   const { actions, moved, shots, reloaded, losses } = result;
   state.turn += 1;
   state.orders = ordersPerTurn();
-  SideOps.trigger(state, 'turn');
+  SideOps.checkTrigger(state, 'turn');
+  SideOps.onEvent(state, 'turn');
   radio.cue('turn', automatic ? 'automatic' : shots ? 'contact' : actions.length ? null : 'turn');
   triggerRandomEvent();
   SideOps.fail(state);
@@ -2667,15 +2842,31 @@ function reinforcementTypes() {
 function pendingWave() {
   return state.events.includes('scout') || state.events.includes('surge');
 }
+// Capture requires holding the beacon at the moment of victory: if an alien
+// re-takes the tile, control is lost until a red squad steps back onto it.
+function syncBeaconControl() {
+  if (LEVELS[state.level].mission !== 'capture' || !state.controlled) return;
+  const onBeacon = state.units.filter((u) => !distance(u, state.beacon));
+  if (onBeacon.some((u) => u.team === 'blue') || !onBeacon.some((u) => u.team === 'red')) {
+    state.controlled = false;
+    log(sector(state.beacon) + ' 信标被敌军夺回。');
+  }
+}
+function objectivesComplete() {
+  if (state.kills < state.requiredKills || pendingWave()) return false;
+  if (LEVELS[state.level].mission === 'capture' && !state.controlled) return false;
+  return true;
+}
 function checkOutcome() {
-  const level = LEVELS[state.level];
+  syncBeaconControl();
   if (state.kills < state.requiredKills) return;
   if (pendingWave()) {
     radio.say('incoming', 2);
     setReadout('敌军增援正在接近', '结束回合，准备迎击增援。');
     return;
   }
-  if (level.mission === 'capture' && !state.controlled) {
+  if (!objectivesComplete()) {
+    state.outcome = null;
     radio.say('clear', 2);
     setReadout('战区已清空', '移动至 ' + sector(state.beacon) + ' 夺回信标。');
     return;
@@ -2684,6 +2875,7 @@ function checkOutcome() {
 }
 function finishBattle(outcome) {
   state.outcome = outcome;
+  window.battleFx?.clear();
   endReplay();
   state.mode = 'select';
   state.activeEvent = null;
@@ -2740,19 +2932,68 @@ byId('tacticButton').onclick = openTactics;
 byId('cancelAim').onclick = () => {
   hideCommands();
   selectUnit(selectedUnit());
-  commands.hidden = false;
+  showCommands();
 };
 byId('recoverButton').onclick = recover;
 byId('exploreButton').onclick = exploreSideMission;
 byId('endTurnButton').onclick = () => endTurn();
 byId('resetButton').onclick = () => startLevel(state.level);
+// Persist the current chapter and campaign rewards so a restart resumes here.
+const SAVE_KEY = 'earthGuardian.save.v1';
+const saveButton = byId('saveButton');
+function saveProgress() {
+  const payload = {
+    level: state.level,
+    campaign: state.campaign,
+    savedAt: Date.now(),
+  };
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    saveButton.title = `已保存第 ${state.level + 1} 章`;
+    saveButton.setAttribute('aria-label', saveButton.title);
+    radio.sound('beacon');
+    setReadout(`已保存进度 · 第 ${state.level + 1} 章`, '重启后可从本章继续。');
+  } catch {
+    setReadout('存档失败', '浏览器未允许本地存储。');
+  }
+}
+saveButton.onclick = saveProgress;
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (Number.isInteger(data.level) && data.level >= 0 && data.level < LEVELS.length) return data;
+  } catch {
+    // Ignore corrupt or unavailable storage.
+  }
+  return null;
+}
+const briefSaveButton = byId('briefSaveButton');
+briefSaveButton.onclick = () => {
+  saveProgress();
+  briefSaveButton.textContent = `已保存第 ${state.level + 1} 章`;
+};
+byId('briefDismiss').onclick = () => {
+  chapterBrief.hidden = true;
+  if (selectedUnit() && !replay && !strike) {
+    showCommands();
+    const firstAction = [byId('moveButton'), byId('attackButton'), byId('tacticButton'), byId('recoverButton')].find(
+      (button) => !button.disabled,
+    );
+    firstAction?.focus({ preventScroll: true });
+  }
+};
 byId('battleCanvas').addEventListener('click', () => {
   if (state.gameOver && !replay && !strike) byId('ending').showModal();
 });
 let gesture;
+const activePointers = new Map();
+let pinchStart = null;
 function cancelGesture() {
   if (!gesture) return;
   clearTimeout(gesture.timer);
+  if (gesture.raf) cancelAnimationFrame(gesture.raf);
   gesture = null;
   canvas.classList.remove('dragging');
 }
@@ -2760,7 +3001,19 @@ canvas.addEventListener('pointerleave', (event) => {
   if (event.pointerType === 'mouse' && !gesture) clearInspection();
 });
 canvas.addEventListener('pointerdown', (event) => {
-  if (strike || !event.isPrimary || event.button !== 0) return;
+  if (strike || event.button !== 0) return;
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (activePointers.size === 2) {
+    cancelGesture();
+    if (portraitLayout.matches) mirrorLowRes = true;
+    const [a, b] = [...activePointers.values()];
+    pinchStart = {
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      spanY: camera.spanY,
+    };
+    return;
+  }
+  if (!event.isPrimary) return;
   if (replay && state.gameOver) return endReplay();
   const cell = cellAt(event);
   if (replay) {
@@ -2777,15 +3030,43 @@ canvas.addEventListener('pointerdown', (event) => {
     y: event.clientY,
     startX: camera.x,
     startY: camera.y,
+    drawX: event.clientX,
+    drawY: event.clientY,
+    lastDraw: 0,
     cell,
   };
-  if (event.pointerType !== 'mouse')
-    gesture.timer = setTimeout(() => {
+  if (event.pointerType !== 'mouse') {
+    const active = selectedUnit();
+    // 触摸策略：只要落在高亮施法范围内即武装目标，抬起手指释放；
+    // 用 drawRange 的同一判定，避免范围内点敌方因精确条件不符而失效。
+    const inRange = tactics[state.mode] && active && tacticInRange(active, state.mode, cell);
+    if (inRange) {
       gesture.inspected = true;
+      gesture.tacticArmed = true;
       preview(cell);
-    }, 400);
+    } else {
+      gesture.timer = setTimeout(() => {
+        gesture.inspected = true;
+        preview(cell);
+      }, 400);
+    }
+  }
 });
 canvas.addEventListener('pointermove', (event) => {
+  if (activePointers.has(event.pointerId))
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pinchStart && activePointers.size === 2) {
+    const [a, b] = [...activePointers.values()];
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const next = Math.max(state.terrain.length, Math.min(maxPortraitSpan(),
+      Math.round(pinchStart.spanY * pinchStart.dist / dist)));
+    if (next !== camera.spanY) {
+      camera.spanY = next;
+      panTo(camera.x, camera.y);
+      drawMap();
+    }
+    return;
+  }
   if (!gesture) {
     const cell = cellAt(event);
     if (!strike && cell && event.pointerType === 'mouse') preview(cell);
@@ -2799,25 +3080,65 @@ canvas.addEventListener('pointermove', (event) => {
   if (!gesture.dragging) clearInspection();
   gesture.dragging = true;
   canvas.classList.add('dragging');
+  if (portraitLayout.matches) mirrorLowRes = true;
   const size = cellSize();
   panTo(gesture.startX - dx / size, gesture.startY - dy / size);
-  drawMap();
+  // Coalesce moves into one redraw per frame. Low-res mirror keeps the encode
+  // cheap; the whole map is redrawn, so no blank edge is ever exposed.
+  if (portraitLayout.matches) {
+    if (gesture.raf) return;
+    gesture.raf = requestAnimationFrame(() => {
+      gesture.raf = 0;
+      drawMap();
+    });
+  } else {
+    drawMap();
+  }
 });
 canvas.addEventListener('pointerup', (event) => {
-  if (gesture?.id !== event.pointerId) return;
-  const { dragging, inspected, cell } = gesture;
-  cancelGesture();
-  if (dragging) {
-    panTo(Math.round(camera.x), Math.round(camera.y));
-    drawMap();
+  activePointers.delete(event.pointerId);
+  if (pinchStart) {
+    if (activePointers.size < 2) {
+      pinchStart = null;
+      if (portraitLayout.matches) {
+        mirrorLowRes = false;
+        drawMap(true);
+      }
+    }
     return;
   }
+  if (gesture?.id !== event.pointerId) return;
+  const { dragging, inspected, cell, tacticArmed } = gesture;
+  cancelGesture();
+  if (dragging) {
+    if (portraitLayout.matches) mirrorLowRes = false;
+    panTo(Math.round(camera.x), Math.round(camera.y));
+    drawMap(true);
+    return;
+  }
+  if (tacticArmed) return handleMap(cell);
   if (inspected) return;
-  if (camera.span > normalSpan()) focusCell(cell);
-  else handleMap(cell);
+  handleMap(cell);
 });
-canvas.addEventListener('lostpointercapture', cancelGesture);
-canvas.addEventListener('pointercancel', cancelGesture);
+function releasePointer(event) {
+  activePointers.delete(event.pointerId);
+  if (pinchStart) {
+    pinchStart = null;
+    if (portraitLayout.matches) {
+      mirrorLowRes = false;
+      drawMap(true);
+    }
+    return;
+  }
+  if (gesture?.dragging && portraitLayout.matches) {
+    mirrorLowRes = false;
+    panTo(Math.round(camera.x), Math.round(camera.y));
+    drawMap(true);
+  }
+  cancelGesture();
+}
+canvas.addEventListener('lostpointercapture', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
 byId('locateUnit').onclick = () => focusCell(selectedUnit());
 byId('locateBeacon').onclick = () => focusCell(state.beacon);
 byId('locateEvent').onclick = () => focusCell(state.activeEvent.cell);
@@ -2835,6 +3156,19 @@ byId('mapZoom').onclick = (event) => {
   radio.sound('map');
   const full = state.terrain.length;
   const unit = selectedUnit() ?? state.fallen.at(-1);
+  if (portraitLayout.matches) {
+    // Portrait zoom changes the virtual row count: fewer pixels per cell shows
+    // more of the map. Zooming in is intentionally unavailable.
+    if (event.target.id === 'zoomOut')
+      camera.spanY = Math.min(maxPortraitSpan(), camera.spanY + 2);
+    else if (event.target.id === 'overview')
+      camera.spanY = camera.spanY >= maxPortraitSpan() ? full : maxPortraitSpan();
+    else return;
+    panTo(camera.x, camera.y);
+    syncSideMissionMarkers();
+    drawMap();
+    return;
+  }
   if (event.target.id === 'overview') {
     const local = normalSpan() === full ? Math.min(8, full - 2) : normalSpan();
     focusCell(unit, camera.span === full ? local : full);
@@ -2891,11 +3225,17 @@ let squadCollapsed = false;
 function setSquadCollapsed(collapsed) {
   squadCollapsed = collapsed;
   squadHud.classList.toggle('is-collapsed', collapsed);
+  squadHud.classList.toggle('drawer-open', !collapsed);
   turnChip.setAttribute('aria-expanded', String(!collapsed));
   turnChip.setAttribute('aria-label', `${collapsed ? '展开' : '折叠'}我方回合编队卡`);
 }
 function toggleSquadCollapsed() {
-  if (turnChip.parentElement !== squadHud) return;
+  if (replay && portraitLayout.matches) {
+    const bar = byId('replayBar');
+    const collapsed = bar.classList.toggle('replay-collapsed');
+    turnChip.setAttribute('aria-expanded', String(!collapsed));
+    return;
+  }
   setSquadCollapsed(!squadCollapsed);
 }
 turnChip.addEventListener('click', toggleSquadCollapsed);
@@ -2907,16 +3247,98 @@ turnChip.addEventListener('keydown', (event) => {
 mapWrap.append(byId('replayBar'));
 squadHud.append(turnChip, byId('rosterPanel'), selectedPanel);
 const missionHud = byId('missionHud');
+const miniMapToggle = byId('miniMapToggle');
+miniMapToggle.onclick = () => {
+  missionHud.open = !missionHud.open;
+  miniMapToggle.setAttribute('aria-expanded', String(missionHud.open));
+};
+// Portrait: keep the mini-map HUD visible on the battlefield, squad bar collapsed.
+if (portraitLayout.matches) {
+  setSquadCollapsed(true);
+  missionHud.open = true;
+}
 byId('missionTools').append(byId('soundMenu'), byId('resetButton'));
 const battleLog = byId('battleLog');
 byId('logButton').onclick = () => {
-  battleLog.showModal();
-  byId('logList').scrollTop = 0;
+  if (battleLog.open) battleLog.close();
+  else {
+    battleLog.showModal();
+    byId('logList').scrollTop = 0;
+  }
 };
 const mini = byId('miniMap').getContext('2d');
-byId('mapSummary').append(document.querySelector('.battlefield-head'));
-missionHud.append(document.querySelector('.intel-panel'));
+const missionInfo = byId('missionInfo');
+byId('missionInfoButton').onclick = () => {
+  if (missionInfo.open) missionInfo.close();
+  else missionInfo.showModal();
+};
+byId('endingClose').onclick = () => byId('ending').close();
+// Modal dialogs cover the HUD with their backdrop, so pointerdown never reaches
+// the entry button. Close the open dialog when a press lands on its entry button.
+for (const [button, dialog] of [
+  [byId('logButton'), battleLog],
+  [byId('missionInfoButton'), missionInfo],
+]) {
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!dialog.open) return;
+      const rect = button.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right) return;
+      if (event.clientY < rect.top || event.clientY > rect.bottom) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dialog.close();
+      const swallowClick = (clickEvent) => {
+        const area = button.getBoundingClientRect();
+        if (
+          clickEvent.clientX >= area.left &&
+          clickEvent.clientX <= area.right &&
+          clickEvent.clientY >= area.top &&
+          clickEvent.clientY <= area.bottom
+        ) {
+          clickEvent.preventDefault();
+          clickEvent.stopPropagation();
+        }
+        document.removeEventListener('click', swallowClick, true);
+      };
+      document.addEventListener('click', swallowClick, true);
+    },
+    true,
+  );
+}
+const missionInfoBody = byId('missionInfoBody');
+missionInfoBody.append(document.querySelector('.intel-panel .mission-section'));
+const missionCardBody = byId('missionCardBody');
+missionCardBody.append(document.querySelector('.battlefield-head'));
 missionHud.ontoggle = drawMiniMap;
-missionHud.append(byId('navigation'));
+missionCardBody.append(byId('navigation'));
 if (mapWrap && mapCommands) mapWrap.append(mapCommands);
-startLevel(0);
+mapCommands?.addEventListener('keydown', (event) => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  const buttons = [...mapCommands.querySelectorAll(':scope > button:not([hidden])')].filter((button) => !button.disabled);
+  const index = buttons.indexOf(document.activeElement);
+  if (index < 0) return;
+  event.preventDefault();
+  buttons[(index + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length].focus();
+});
+const savedProgress = loadProgress();
+if (savedProgress) {
+  Object.assign(state.campaign, savedProgress.campaign ?? {});
+  startLevel(savedProgress.level);
+  saveButton.title = `已保存第 ${savedProgress.level + 1} 章`;
+  saveButton.setAttribute('aria-label', saveButton.title);
+} else {
+  startLevel(0);
+}
+document.body.classList.toggle('portrait-layout', portraitLayout.matches);
+if (portraitLayout.matches) {
+  setSquadCollapsed(true);
+  missionHud.open = true;
+}
+resizeCanvas();
+// The first frame is drawn synchronously by resizeCanvas(); let the browser
+// paint it once behind the splash, then fade the splash out.
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => byId('loadingScreen')?.classList.add('done'));
+});

@@ -120,6 +120,22 @@ h2 {
   font-size: 22px;
   color: var(--muted);
 }
+/* Shared close affordance for every popup, independent of its container rules. */
+.close-icon {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+  background: rgba(16, 28, 42, 0.7) !important;
+  font-size: 20px !important;
+  color: var(--muted) !important;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
 #soundMenu {
   position: relative;
   z-index: 8;
@@ -148,9 +164,20 @@ h2 {
   box-shadow: var(--shadow);
   font-size: 14px;
 }
+#soundPanel .sound-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+#miniMapToggle[aria-expanded='true'] {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: rgba(24, 72, 84, 0.85);
+}
 #soundPanel strong {
   display: block;
   margin-bottom: 6px;
+  padding-right: 34px;
   color: var(--cyan);
 }
 #soundPanel label {
@@ -306,6 +333,29 @@ h2 {
   color: #f2f9ff;
   text-wrap: pretty;
 }
+.brief-dismiss {
+  display: block;
+  pointer-events: auto;
+  min-width: 136px;
+  margin: clamp(14px, 3cqw, 24px) auto 0;
+  padding: 9px 18px;
+  border: 1px solid rgba(109, 224, 212, 0.62);
+  border-radius: 10px;
+  color: #071b27;
+  background: var(--cyan);
+  box-shadow: 0 4px 0 rgba(2, 10, 18, 0.5);
+  cursor: pointer;
+  font-weight: 800;
+}
+.brief-dismiss:hover,
+.brief-dismiss:focus-visible {
+  background: #b0fff2;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#ending .brief-dismiss {
+  display: none;
+}
 #ending {
   position: fixed;
   margin: auto;
@@ -340,7 +390,7 @@ h2 {
   animation: defeat-pulse 2.6s ease-out infinite;
 }
 #ending::backdrop {
-  background: rgba(4, 12, 21, 0.8);
+  background: transparent;
 }
 .ending-signal {
   width: 96px;
@@ -389,6 +439,11 @@ h2 {
 }
 #ending p {
   text-align: center;
+}
+#ending .ending-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 #ending form {
   display: flex;
@@ -544,14 +599,11 @@ h2 {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.unit-details summary {
+.unit-details-title {
+  display: block;
   padding: 7px 0;
   font-weight: 700;
   color: var(--text);
-  cursor: pointer;
-}
-.unit-details summary::marker {
-  color: var(--cyan);
 }
 #unitSubline {
   display: grid;
@@ -643,9 +695,116 @@ h2 {
   aspect-ratio: 1;
   display: block;
   cursor: crosshair;
-  touch-action: manipulation;
+  touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
+}
+#canvasMirror {
+  display: none;
+}
+.battle-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.battle-fx__event {
+  vector-effect: non-scaling-stroke;
+}
+.battle-fx__move-trail {
+  fill: none;
+  stroke: #9affeb;
+  stroke-width: 0.42;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1.8 1.2;
+  animation: battle-fx-move 620ms ease-out both;
+}
+.battle-fx__move-node {
+  fill: #d6fff6;
+  stroke: #39d6c5;
+  stroke-width: 0.32;
+  r: 0.75;
+  animation: battle-fx-node 620ms ease-out both;
+}
+.battle-fx__shot-line {
+  fill: none;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-dasharray: 2 1;
+  animation: battle-fx-shot 620ms cubic-bezier(.16,1,.3,1) both;
+}
+.battle-fx__shot-line--damage { stroke: #ff9b72; }
+.battle-fx__shot-line--heal { stroke: #65ffbf; }
+.battle-fx__shot-line--tactic { stroke: #ffab42; }
+.battle-fx__shot-target {
+  fill: none;
+  stroke: #ffab42;
+  stroke-width: 0.6;
+  r: 1.8;
+  opacity: 0;
+  animation: battle-fx-target 620ms ease-out both;
+}
+.battle-fx__impact-ring {
+  fill: none;
+  stroke-width: 1;
+  r: 1.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: battle-fx-impact 620ms cubic-bezier(.16,1,.3,1) both;
+}
+.battle-fx__impact-ring--damage { stroke: #ff6d6d; }
+.battle-fx__impact-ring--heal { stroke: #65ffbf; }
+.battle-fx__impact-ring--tactic { stroke: #ffab42; }
+.battle-fx__impact-core { fill: #fff1c2; r: 0.55; animation: battle-fx-core 620ms ease-out both; }
+.battle-fx-labels {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  pointer-events: none;
+  overflow: hidden;
+}
+.battle-fx__label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 800 20px/1 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fff6e2;
+  text-shadow:
+    0 1px 0 #071522, 1px 0 0 #071522, -1px 0 0 #071522, 0 -1px 0 #071522,
+    0 2px 6px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  will-change: transform, opacity;
+  animation: battle-fx-label 620ms ease-out both;
+}
+.battle-fx__label--heal { color: #8fffcb; }
+.battle-fx__label--tactic { color: #ffc46b; }
+@keyframes battle-fx-move { from { stroke-dashoffset: 8; opacity: 0; } 20% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes battle-fx-node { from { opacity: 0; transform: scale(.35); } 20% { opacity: 1; } to { opacity: 0; transform: scale(1.5); } }
+@keyframes battle-fx-shot { from { stroke-dashoffset: 8; opacity: 0; } 12% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes battle-fx-target { 0%, 25% { opacity: 0; } 45% { opacity: 1; } 100% { opacity: 0; r: 3.8; } }
+@keyframes battle-fx-impact { from { opacity: 1; r: 0.7; } to { opacity: 0; r: 5.6; } }
+@keyframes battle-fx-core { from { opacity: 1; r: .8; } to { opacity: 0; r: .1; } }
+@keyframes battle-fx-label {
+  from { opacity: 0; transform: translate(-50%, -100%) translateY(8px) scale(.9); }
+  18% { opacity: 1; transform: translate(-50%, -100%) translateY(0) scale(1.06); }
+  32% { transform: translate(-50%, -100%) translateY(-2px) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -100%) translateY(-30px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .battle-fx__move-trail,
+  .battle-fx__move-node,
+  .battle-fx__shot-line,
+  .battle-fx__shot-target,
+  .battle-fx__impact-ring,
+  .battle-fx__impact-core,
+  .battle-fx__label { animation-duration: 180ms; }
+  .battle-fx__move-trail,
+  .battle-fx__shot-line { stroke-dasharray: none; }
 }
 
 #missionHud {
@@ -708,10 +867,14 @@ h2 {
   position: static;
 }
 #missionTools #soundPanel {
-  left: -114px;
+  position: fixed;
+  left: 50%;
+  top: 50%;
   right: auto;
-  max-height: calc(100cqw - 76px);
-  width: min(300px, 100cqw - 32px);
+  transform: translate(-50%, -50%);
+  max-height: min(80dvh, 520px);
+  width: min(320px, calc(100vw - 32px));
+  z-index: 60;
 }
 #missionHud > summary:hover {
   color: white;
@@ -761,7 +924,9 @@ h2 {
   color: var(--cyan);
   font-variant-numeric: tabular-nums;
 }
-#missionHud .mission-section summary {
+#missionHud .mission-section summary,
+#missionHud .mission-brief > b {
+  display: block;
   color: var(--text);
   font-size: 13px;
   margin-bottom: 6px;
@@ -831,8 +996,7 @@ h2 {
     justify-content: center;
   }
   #missionTools #soundPanel {
-    left: 0;
-    max-height: calc(100cqw - 92px);
+    max-height: min(80dvh, 520px);
   }
   #mapSummary {
     padding: 0 8px 10px;
@@ -1444,6 +1608,13 @@ summary:hover {
     inset 0 2px 5px rgba(0, 0, 0, 0.32),
     0 1px 0 rgba(2, 8, 15, 0.72);
 }
+.action-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+#unitCommands .action-btn[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72), inset 0 1px rgba(255, 255, 255, 0.2), inset 0 -4px rgba(0, 0, 0, 0.2), 0 5px 0 rgba(2, 8, 15, 0.72);
+}
 .action-btn span {
   color: var(--cyan);
   font-size: 17px;
@@ -1579,7 +1750,7 @@ summary:hover {
   backdrop-filter: blur(18px);
 }
 .event-log::backdrop {
-  background: #03101b99;
+  background: transparent;
 }
 .event-log form {
   display: flex;
@@ -1602,6 +1773,75 @@ summary:hover {
   max-height: min(60dvh, 480px);
   overflow: auto;
   overscroll-behavior: contain;
+}
+/* Mission objectives live in a dialog; no backdrop dimming keeps the map visible. */
+.mission-info {
+  margin: auto;
+  width: min(460px, 92vw);
+  padding: 0;
+  border: 1px solid #79cfcf70;
+  border-radius: 16px;
+  color: var(--text);
+  background: linear-gradient(155deg, #142f42fa, #081624fc);
+  box-shadow: 0 18px 48px #02101bdd;
+}
+.mission-info::backdrop {
+  background: transparent;
+}
+.mission-info form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line-strong);
+}
+#missionInfoTitle {
+  margin: 0;
+  font-size: 18px;
+}
+#missionInfoBody {
+  padding: 12px 18px 18px;
+  max-height: min(64dvh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#missionInfoBody .mission-section {
+  padding: 0;
+  border: 0;
+}
+#missionInfoBody .mission-section summary,
+#missionInfoBody .mission-brief > b {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+#missionInfoBody #levelName {
+  float: right;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cyan);
+}
+#missionInfoBody #missionText {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+#missionInfoBody .objective-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+#missionInfoBody .objective-row > span:last-child {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+}
+#missionInfoBody .objective-row b {
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
 }
 .log-entry b {
   color: var(--muted);
@@ -2120,4 +2360,611 @@ h1 {
   .game-icon.is-scanning {
     animation: none;
   }
+}
+
+/* Portrait phones: the board fills the viewport. Information panels become
+   bottom sheets / dialogs so the page never scrolls. */
+body.portrait-layout {
+  overflow: hidden;
+  height: 100dvh;
+  overscroll-behavior: none;
+}
+body.portrait-layout .app-shell {
+  width: 100vw;
+  height: 100dvh;
+  padding: 0;
+}
+body.portrait-layout .command-grid {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+body.portrait-layout .battlefield-card,
+body.portrait-layout .map-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  padding: 0;
+}
+body.portrait-layout #battleCanvas {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  opacity: 0;
+}
+body.portrait-layout #mapZoom #zoomIn {
+  display: none;
+}
+body.portrait-layout #canvasMirror,
+body.portrait-layout #canvasMirrorBg {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 31;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  will-change: transform;
+}
+body.portrait-layout #canvasMirrorBg {
+  z-index: 30;
+}
+body.portrait-layout .battle-fx {
+  position: fixed;
+  height: 100%;
+  z-index: 33;
+}
+/* The mirrored canvas sits at z-index 31; keep every interactive HUD above it. */
+body.portrait-layout :is(#missionHud, #missionTools, #squadHud, #unitCommands,
+  #tacticMenu, #aimBar, #replayBar, #eventBanner, #sideMissionMarkers) {
+  z-index: 34;
+}
+/* Enemy-turn replay controls collapse into a bottom sheet matching the squad card. */
+body.portrait-layout #replayBar:not([hidden]).replay-collapsed {
+  display: none;
+}
+body.portrait-layout #replayBar:not([hidden]):not(.replay-collapsed) {
+  position: fixed;
+  inset: auto 8px calc(78px + env(safe-area-inset-bottom)) 8px;
+  z-index: 42;
+  width: auto;
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #79cfcf70;
+  border-radius: 10px;
+  background: linear-gradient(155deg, #142f42f2, #081624f7);
+  box-shadow: 0 6px 18px #02101bbb;
+  backdrop-filter: none;
+}
+body.portrait-layout #replayStatus {
+  display: none;
+}
+body.portrait-layout #replaySpeed,
+body.portrait-layout #skipReplay {
+  margin-left: 0;
+  min-width: 72px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* Turn chip stays pinned at the top; unit details become a bottom sheet. */
+body.portrait-layout #squadHud {
+  position: absolute;
+  inset: 0 !important;
+  width: 100% !important;
+  max-height: none !important;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0;
+  padding: 0 8px calc(78px + env(safe-area-inset-bottom));
+  border: 0 !important;
+  border-radius: 0;
+  background: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
+body.portrait-layout #squadHud > #turnChip,
+body.portrait-layout #mapWrap > #turnChip {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 8px;
+  z-index: 44;
+  transform: none;
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  pointer-events: auto;
+  background: #081624e8;
+  border: 1px solid #79cfcf70;
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+}
+/* Keep the portrait turn chip a compact single line; undo the desktop card
+   rules that stack its children into vertical blocks. */
+body.portrait-layout #mapWrap #turnChip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  white-space: nowrap;
+  background: #081624e8;
+  border-bottom: 0;
+  border-radius: 14px;
+}
+body.portrait-layout #mapWrap #turnChip > * {
+  display: inline-block;
+}
+body.portrait-layout #mapWrap #turnChip #phaseLabel,
+body.portrait-layout #mapWrap #turnChip #turnLabel {
+  font-size: 12px;
+}
+body.portrait-layout #mapWrap #turnLabel {
+  margin-left: 2px;
+}
+/* Portrait squad card: one continuous tactical sheet.
+   Top = unit switcher strip, bottom = selected-unit state with three vital bars. */
+body.portrait-layout #squadHud > .panel-section {
+  position: static;
+  display: none;
+  width: auto;
+  overflow: visible;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  padding: 0;
+  border: 1px solid #79cfcf70;
+  border-bottom: 0;
+  border-radius: 0;
+  background: linear-gradient(155deg, #142f42f2, #081624f7);
+}
+body.portrait-layout #squadHud.drawer-open > .panel-section {
+  display: block;
+}
+body.portrait-layout #squadHud > .panel-section > :first-child {
+  margin-top: 0;
+}
+body.portrait-layout #squadHud > #rosterPanel {
+  padding: 5px 8px 6px;
+  border-radius: 10px 10px 0 0;
+  border-bottom: 1px solid var(--line);
+}
+body.portrait-layout #squadHud > #selectedPanel {
+  padding: 6px 8px;
+  border-bottom: 1px solid #79cfcf70;
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 6px 18px #02101bbb;
+}
+/* Section kicker becomes a slim status line: label · count · next-team action. */
+body.portrait-layout #squadHud .section-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  margin-bottom: 5px;
+}
+body.portrait-layout #squadHud .section-kicker > span:first-child {
+  color: var(--cyan);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+body.portrait-layout #squadHud #rosterCount {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+body.portrait-layout #squadHud #nextUnit {
+  margin-left: auto;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+/* Unit switcher: three flat tabs with portrait + name, active tab gets a cyan edge. */
+body.portrait-layout #squadHud .roster-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+}
+body.portrait-layout #squadHud .roster-item {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 46px;
+  padding: 4px 3px 3px;
+  gap: 2px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: linear-gradient(160deg, rgba(28, 52, 69, 0.7), rgba(8, 19, 31, 0.6));
+}
+body.portrait-layout #squadHud .roster-item.active {
+  border-color: #5bc7c1;
+  background: linear-gradient(160deg, #1b4b50, #102b36);
+}
+body.portrait-layout #squadHud .roster-item.active::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 14px;
+  right: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--cyan);
+}
+body.portrait-layout #squadHud .roster-item:disabled {
+  opacity: 0.5;
+}
+body.portrait-layout #squadHud .roster-portrait {
+  width: 22px;
+  height: 22px;
+  align-self: center;
+}
+body.portrait-layout #squadHud .roster-copy {
+  width: 100%;
+}
+body.portrait-layout #squadHud .roster-copy b {
+  font-size: 11px;
+  text-align: center;
+}
+body.portrait-layout #squadHud .roster-copy .meter {
+  height: 3px;
+  margin-top: 3px;
+}
+/* Hide repeated tile readout and status text; the map and vitals already carry it. */
+body.portrait-layout #squadHud > #rosterPanel #mapCoords,
+body.portrait-layout #squadHud > #rosterPanel #ground,
+body.portrait-layout #squadHud > #rosterPanel .roster-state,
+body.portrait-layout #squadHud > #rosterPanel .context-readout {
+  display: none;
+}
+/* Selected unit: concise header then three prominent vital stats. */
+body.portrait-layout #squadHud .unit-title-row {
+  min-height: 24px;
+  gap: 6px;
+}
+body.portrait-layout #squadHud #unitAvatar {
+  width: 24px;
+  height: 24px;
+}
+body.portrait-layout #squadHud #unitName {
+  font-size: 13px;
+  font-weight: 700;
+}
+body.portrait-layout #squadHud .unit-title-row .status-pill {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+body.portrait-layout #squadHud #selectedPanel .stat-grid {
+  margin-top: 4px;
+  margin-bottom: 2px;
+  gap: 8px;
+}
+body.portrait-layout #squadHud #selectedPanel .stat-grid > div > span {
+  color: var(--muted);
+  font-size: 10px;
+}
+body.portrait-layout #squadHud #selectedPanel .stat-grid strong {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 2px;
+}
+body.portrait-layout #squadHud #selectedPanel .meter {
+  height: 4px;
+}
+body.portrait-layout #squadHud #selectedPanel .unit-details {
+  margin-top: 4px;
+  font-size: 11px;
+}
+body.portrait-layout #squadHud .unit-details-title {
+  padding: 3px 0;
+  font-size: 11px;
+  color: var(--cyan);
+}
+body.portrait-layout #squadHud #unitSubline {
+  padding: 3px 0;
+}
+body.portrait-layout #squadHud #unitSubline span {
+  font-size: 11px;
+}
+body.portrait-layout #squadHud #unitSubline strong {
+  font-size: 13px;
+}
+body.portrait-layout #squadHud #unitRole,
+body.portrait-layout #squadHud .unit-skill,
+body.portrait-layout #squadHud .unit-cost {
+  font-size: 11px;
+  margin: 3px 0;
+  padding-top: 3px;
+}
+
+/* Mini-map HUD: the details box must not create its own layer over the
+   battlefield. display:contents lets the summary and card position against
+   the viewport directly. */
+body.portrait-layout #missionHud {
+  display: contents;
+}
+/* The mini-map entry is now an icon button in #missionTools; hide the title. */
+body.portrait-layout #missionHud > summary {
+  display: none;
+}
+/* The collapsed mission card must not lay out its mini-map over the battlefield. */
+body.portrait-layout #missionHud:not([open]) #missionCardBody {
+  display: none;
+}
+body.portrait-layout #missionHud[open] #missionCardBody {
+  position: fixed;
+  left: 8px;
+  top: calc(50px + env(safe-area-inset-top));
+  z-index: 41;
+  width: 118px;
+  max-height: 58dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid #79cfcf70;
+  border-radius: 8px;
+  background: linear-gradient(155deg, #142f42fa, #081624fc);
+  box-shadow: 0 6px 16px #02101bdd;
+  padding: 4px;
+}
+body.portrait-layout #missionCardBody #mapSummary {
+  padding: 0;
+  order: 0;
+}
+body.portrait-layout #missionCardBody .mini-map-frame {
+  margin-bottom: 2px;
+}
+body.portrait-layout #missionCardBody #miniMap {
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+body.portrait-layout #missionCardBody #mapZoom {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  border-radius: 0 0 6px 6px;
+}
+body.portrait-layout #missionCardBody #mapZoom button:is(#zoomIn, #zoomOut, #overview) {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  padding: 0;
+  font-size: 9px;
+}
+body.portrait-layout #missionCardBody #mapZoom #overview {
+  padding: 0;
+  border-left: 0;
+}
+body.portrait-layout #missionCardBody .mission-info-btn {
+  order: 3;
+  margin-top: 1px;
+  padding: 4px 6px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+/* Battlefield title sits above the map; button is last via flex order. */
+body.portrait-layout #missionCardBody .battlefield-head {
+  order: 1;
+  display: block;
+  margin: 0;
+  padding: 0 5px 2px;
+  border-radius: 6px;
+  background: #0b2131c4;
+}
+body.portrait-layout #missionCardBody .battlefield-head > div:first-child {
+  display: block;
+}
+body.portrait-layout #missionCardBody .battlefield-head .eyebrow {
+  display: block;
+  margin: 0;
+  font-size: 8px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.portrait-layout #missionCardBody .battlefield-head h2 {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+body.portrait-layout #missionCardBody .battlefield-head small {
+  display: inline;
+  margin: 0 0 0 4px !important;
+  font-size: 8px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+}
+/* Story brief: content-fitted tactical briefing on the main battlefield.
+   Dismiss hides it entirely; no collapsed bottom strip. */
+body.portrait-layout #mapWrap > .chapter-brief {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  bottom: auto;
+  right: auto;
+  transform: translate(-50%, -50%);
+  z-index: 41;
+  width: min(344px, calc(100% - 32px));
+  max-height: 68dvh;
+  overflow: auto;
+  margin: 0;
+  padding: 18px 18px 16px;
+  border-color: #79cfcf80;
+  border-bottom-color: var(--cyan);
+  border-radius: 14px;
+  background: linear-gradient(155deg, #142f42f2, #081624fa);
+  box-shadow: 0 8px 20px #02101bdd;
+  text-align: left;
+  pointer-events: auto;
+}
+body.portrait-layout #mapWrap > .chapter-brief strong {
+  display: block;
+  text-align: left;
+  font-size: 19px;
+  line-height: 1.35;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+body.portrait-layout #mapWrap > .chapter-brief p {
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.75;
+  margin: 14px 0 0;
+  color: #e6f2f8;
+}
+body:not(.portrait-layout) #briefSaveButton,
+body:not(.portrait-layout) #saveButton,
+body.portrait-layout #ending .brief-save {
+  display: none;
+}
+body.portrait-layout #mapWrap > .chapter-brief .brief-save {
+  display: block;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px 16px;
+  min-width: 0;
+  margin: 14px 0 0;
+  color: #d7f4ff;
+  background: #12334a;
+  border: 1px solid #6bb6d6;
+  border-radius: 10px;
+  cursor: pointer;
+}
+body.portrait-layout #mapWrap > .chapter-brief .brief-dismiss {
+  display: block;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 11px 16px;
+  min-width: 0;
+  margin: 10px 0 0;
+  color: #04161d;
+  background: linear-gradient(180deg, #8be6d8, #5bc7c1);
+  border-color: #8be6d8;
+}
+/* Task-detail button inside the compact mini-map card. */
+.mission-info-btn {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #79cfcf70;
+  border-radius: 8px;
+  background: #0d2333;
+  color: var(--cyan);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+/* No full-screen backdrop: the cards stay ordinary HUD on the battlefield. */
+
+/* Persistent action bar at the bottom, above the safe area. */
+body.portrait-layout #mapWrap > #unitCommands:not([hidden]) {
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: auto;
+  z-index: 42;
+}
+/* Slide right to collapse, slide left to expand. */
+body.portrait-layout #unitCommands.commands-in {
+  animation: commands-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+body.portrait-layout #unitCommands.commands-out {
+  animation: commands-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+@keyframes commands-in {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes commands-out {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+}
+body.portrait-layout #missionTools {
+  top: calc(8px + env(safe-area-inset-top));
+  left: auto;
+  right: 8px;
+  width: auto;
+  z-index: 42;
+}
+body.portrait-layout #tacticMenu {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-height: 52dvh;
+}
+/* Keep the aiming prompt below the top HUD row so tool icons never cover its text. */
+body.portrait-layout #aimBar:not([hidden]) {
+  position: fixed;
+  top: calc(48px + env(safe-area-inset-top));
+  right: 8px;
+  bottom: auto;
+  width: min(370px, 100% - 137px);
+  z-index: 43;
+}
+/* Inside the compact top-left card the navigation stays in the flow; it must
+   not break out to the screen bottom and overlap the action bar. */
+body.portrait-layout #missionCardBody #navigation:not([hidden]) {
+  position: static;
+  margin-top: 8px;
+}
+
+/* Boot splash: full-bleed SVG, fades out once the first frame is drawn. */
+#loadingScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: #09111d;
+  transition: opacity 0.5s ease;
+}
+#loadingScreen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#loadingScreen.done {
+  opacity: 0;
+  pointer-events: none;
 }

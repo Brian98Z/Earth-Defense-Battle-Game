@@ -102,23 +102,30 @@ const radio = (() => {
     if (!brief.closest('#ending')) brief.hidden = true;
     retryBrief = false;
   }
+  function autoHideBrief() {
+    // On the battlefield the brief carries the save button; keep it until dismissed.
+    if (!brief.closest('#ending')) return;
+    hideBrief();
+  }
   function showBrief(id) {
     hideBrief();
     brief.hidden = false;
-    const start = performance.now();
-    // Before the first gesture or while muted, use the local recording's duration.
-    briefTimer = setTimeout(hideBrief, 15000);
-    if (enabled && !voice.muted && !document.hidden) return;
-    voice.preload = 'metadata';
-    voice.onloadedmetadata = () => {
-      voice.onloadedmetadata = null;
-      clearTimeout(briefTimer);
-      briefTimer = setTimeout(hideBrief, voice.duration * 1000 - (performance.now() - start));
-    };
-    voice.src = `generated/voice/${id}.mp3`;
+    if (brief.closest('#ending')) {
+      const start = performance.now();
+      // Before the first gesture or while muted, use the local recording's duration.
+      briefTimer = setTimeout(autoHideBrief, 15000);
+      if (enabled && !voice.muted && !document.hidden) return;
+      voice.preload = 'metadata';
+      voice.onloadedmetadata = () => {
+        voice.onloadedmetadata = null;
+        clearTimeout(briefTimer);
+        briefTimer = setTimeout(autoHideBrief, voice.duration * 1000 - (performance.now() - start));
+      };
+      voice.src = `generated/voice/${id}.mp3`;
+    }
   }
   function stop() {
-    if (current?.startsWith('brief')) hideBrief();
+    if (current?.startsWith('brief')) autoHideBrief();
     pending = null;
     current = null;
     priority = 0;
@@ -364,11 +371,24 @@ const radio = (() => {
     sound(effect);
     if (id) say(id, rank);
   }
+  // Kill confirmation uses the attacker's own voice line, so male-squad kills
+  // report in a male voice and female-squad kills report in a female voice.
+  const femaleVoices = new Set(['vanguard', 'armor', 'medic', 'wing']);
+  function killCue(unit) {
+    sound('blast');
+    if (!unit || unit.team !== 'red') return;
+    const role = unit.className;
+    say(role, 2, 'kill');
+  }
   function openPanel(open) {
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', open);
   }
   toggle.onclick = () => openPanel(panel.hidden);
+  el('soundClose').onclick = () => {
+    openPanel(false);
+    toggle.focus();
+  };
   document.addEventListener('pointerdown', (event) => {
     if (!event.target.closest('#soundMenu')) openPanel(false);
   });
@@ -414,6 +434,7 @@ const radio = (() => {
   return {
     cue,
     unitCue,
+    killCue,
     endEnemyVoice() {
       if (current?.startsWith('alien-')) stop();
     },
