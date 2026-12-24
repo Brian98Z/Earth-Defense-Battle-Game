@@ -3151,6 +3151,8 @@ function finishBattle(outcome) {
   state.outcome = outcome;
   window.battleFx?.clear();
   endReplay();
+  cancelAnimationFrame(airdropFrame);
+  state.airdrop = null;
   state.mode = 'select';
   state.activeEvent = null;
   const level = LEVELS[state.level];
