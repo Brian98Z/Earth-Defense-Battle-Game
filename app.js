@@ -71,7 +71,7 @@ const LEVELS = [
       '侦察体',
       '侦察体',
     ],
-    reinforcements: ["侦察体"],
+    reinforcements: ['侦察体'],
     events: ["supply","scout"],
   },
   {
@@ -102,6 +102,7 @@ const LEVELS = [
       '侦察体',
       '侦察体',
     ],
+    reinforcements: ['突击体'],
     events: ["supply","surge","storm"],
   },
   {
@@ -134,6 +135,7 @@ const LEVELS = [
       '侦察体',
       '侦察体',
     ],
+    reinforcements: ['突击体'],
     events: ["relief","surge","terrain"],
   },
   {
@@ -169,6 +171,7 @@ const LEVELS = [
       '重装体',
       '狙击体',
     ],
+    reinforcements: ['重装体'],
     events: ["terrain","surge","storm"],
   },
   {
@@ -207,6 +210,7 @@ const LEVELS = [
       '狙击体',
       '攻城体',
     ],
+    reinforcements: ['重装体'],
     events: ["interference","relief","surge"],
   },
   {
@@ -247,6 +251,7 @@ const LEVELS = [
       '狙击体',
       '飞碟',
     ],
+    reinforcements: ['重装体'],
     events: ["surge","terrain","supply"],
   },
   {
@@ -286,10 +291,11 @@ const LEVELS = [
       '重装体',
       '裂爪体',
       '裂爪体',
+      '裂爪体',
       '狙击体',
       '攻城体',
-      '狙击体',
     ],
+    reinforcements: ['重装体'],
     events: ["surge","storm","relief"],
   },
   {
@@ -337,6 +343,7 @@ const LEVELS = [
       '攻城体',
       '攻城体',
     ],
+    reinforcements: [],
     events: ["supply","terrain","interference"],
   },
   {
@@ -388,6 +395,7 @@ const LEVELS = [
       '攻城体',
       '攻城体',
     ],
+    reinforcements: [],
     events: ["relief","storm","terrain"],
   },
 ];
