@@ -309,9 +309,8 @@
       if (event !== 'turn') return false;
       mission.holdTurn = (mission.holdTurn ?? 0) + (step.value ?? 1);
     } else if (step.kind === 'beacon') {
-      // A beacon captured before the step becomes active already satisfies it.
-      if (event !== 'beacon' && !(event === 'explore' && state.controlled)) return false;
-      if (!state.controlled) return false;
+      // A beacon reached before the step becomes active already satisfies it.
+      if (!state.beaconReached || (event !== 'beacon' && event !== 'explore')) return false;
       mission.holdTurn = step.value ?? 1;
     } else return false;
     if (mission.holdTurn < (step.value ?? 1)) return false;

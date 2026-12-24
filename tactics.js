@@ -151,7 +151,7 @@ const tactics = {
     interval: 3,
     range: 3,
     sound: 'rail',
-    hint: '目标及相邻敌人各 12；下一轮不能移动或开火。',
+    hint: '目标及相邻敌人各 12；本轮不能移动或开火。',
   },
   salvo: {
     name: '联动齐射',
@@ -160,7 +160,7 @@ const tactics = {
     interval: 3,
     range: 3,
     sound: 'cannon',
-    hint: '射程内全部未行动友军同步开火；指挥队额外 +12，共享 1 道指令。',
+    hint: '射程内至多 4 支未行动友军同步开火；指挥队额外 +12，共享 1 道指令。',
   },
 };
 const tacticIds = Object.keys(tactics);
@@ -171,21 +171,21 @@ const tacticColors = { 物理: '#ffb478', 魔法: '#beb0ff', 增益: '#7cebc5' }
 const ordersPerTurn = () =>
   (LEVELS[state.level].allies.length >= 5 ? 3 : 2) + (state.campaign?.modifiers.orders || 0);
 const tacticAmmo = (spec) => Number(spec.group === '物理');
-// All ready red squads inside salvo range that can fire on the same target.
+// Ready red squads that can fire on the same target, including the commander when eligible.
 function salvoVolleys(unit, id, target) {
   if (id !== 'salvo') return [unit];
   if (!target || target.team !== 'blue') return [];
-  return state.units
+  const ready = state.units
     .filter(
       (u) =>
         u.team === 'red' &&
         !u.acted &&
         u.ammo > 0 &&
-        u.energy >= u.attackCost &&
-        distance(u, target) <= tactics[id].range,
+        u.energy >= (u === unit ? tactics[id].cost : u.attackCost) &&
+        distance(u, target) <= (u === unit ? tactics[id].range : rangeOf(u)),
     )
-    .sort((a, b) => distance(a, target) - distance(b, target) || String(a.id).localeCompare(String(b.id)))
-    .slice(0, 4);
+    .sort((a, b) => distance(a, target) - distance(b, target) || String(a.id).localeCompare(String(b.id)));
+  return ready.includes(unit) ? [unit, ...ready.filter((u) => u !== unit).slice(0, 3)] : ready.slice(0, 4);
 }
 function tacticLock(unit, id) {
   const spec = tactics[id];
@@ -200,7 +200,7 @@ function tacticLock(unit, id) {
 }
 function tacticTarget(unit, id, target) {
   const spec = tactics[id];
-  if (!target || distance(unit, target) > spec.range) return false;
+  if (!target || distance(unit, target) > Math.max(spec.range, rangeOf(unit))) return false;
   if (spec.group === '增益') {
     if (target.team !== 'red') return false;
     if (id === 'relay') return target.acted && target !== unit;
@@ -251,7 +251,7 @@ function tacticPlan(unit, id, target) {
     const blocked = state.terrain[dest.y]?.[dest.x] === undefined || unitAt(dest);
     add(
       target,
-      direct() + (blocked ? 40 : 14),
+      direct() + 14 + (blocked ? 40 : 0),
       blocked ? '撞击定身' : `推至${sector(dest)}${onCollapse(dest) ? '塌陷' : ''}·定身`,
       blocked ? null : dest,
     );
@@ -377,14 +377,14 @@ function applyTactic({ attacker, tactic }) {
     }
     switch (id) {
       case 'breach':
-        victim.brokenUntil = state.turn + 1;
+        victim.brokenUntil = state.turn + 2;
         break;
       case 'push':
         if (move) Object.assign(victim, move);
         victim.rootTurn = state.turn;
         break;
       case 'frost':
-        victim.frozenTurn = state.turn;
+        victim.frozenTurn = Math.max(victim.frozenTurn, state.turn + 1);
         break;
       case 'rally':
         victim.rallyUntil = state.turn + 1;
@@ -410,8 +410,8 @@ function applyTactic({ attacker, tactic }) {
         victim.energy = Math.min(victim.maxEnergy + 2, victim.energy + 2);
         break;
       case 'lock':
-        victim.rootTurn = state.turn + 1;
-        victim.frozenTurn = state.turn + 1;
+        victim.rootTurn = state.turn;
+        victim.frozenTurn = Math.max(victim.frozenTurn, state.turn);
         break;
     }
   }
@@ -428,7 +428,7 @@ function tacticStatus(u) {
   const labels = [];
   if (u.rallyUntil >= state.turn) labels.push('鼓舞');
   if (u.shieldTurn === state.turn) labels.push('护盾');
-  if (u.brokenUntil >= state.turn) labels.push('破甲');
+  if (u.brokenUntil > state.turn) labels.push('破甲');
   if (u.rootTurn === state.turn) labels.push('定身');
   if (u.frozenTurn === state.turn) labels.push('冰封');
   return labels.join('·');

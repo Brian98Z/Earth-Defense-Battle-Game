@@ -573,9 +573,9 @@ const modifiers = {
 function effect(unit, cell = unit) {
   return modifiers[unit.className][state.terrain[cell.y][cell.x]];
 }
-function rangeOf(unit) {
+function rangeOf(unit, cell = unit) {
   const jammed = unit.team === 'blue' && state.activeEvent?.id === 'interference';
-  return Math.max(1, unit.range + effect(unit).range - Number(jammed));
+  return Math.max(1, unit.range + effect(unit, cell).range - Number(jammed));
 }
 function campaignBuff(key) {
   return state.campaign.modifiers[key] || 0;
@@ -585,11 +585,11 @@ function attackPower(unit, cell = unit) {
     unit.damage +
     effect(unit, cell).power +
     (unit.rallyUntil >= state.turn ? 14 : 0) +
-    (unit.team === 'red' ? campaignBuff('attack') : 0)
+    (unit.team === 'red' ? campaignBuff('attack') + (state.airdropBuffs.attack || 0) : state.airdropBuffs.enemyDamage || 0)
   );
 }
 function defenseOf(unit, cell = unit) {
-  const status = (unit.shieldTurn === state.turn ? 12 : 0) - (unit.brokenUntil >= state.turn ? 16 : 0);
+  const status = (unit.shieldTurn === state.turn ? 12 : 0) - (unit.brokenUntil > state.turn ? 16 : 0);
   // 黑匣子情报让守卫军提前布防，抵消我方固有的 2 点防御惩罚。
   const blackbox = unit.team === 'red' && state.campaign.modifiers.bridgeBlackbox ? 2 : 0;
   return (
@@ -597,7 +597,9 @@ function defenseOf(unit, cell = unit) {
     effect(unit, cell).armor +
     status +
     blackbox +
-    (unit.team === 'red' ? campaignBuff('defense') : 0) -
+    (unit.team === 'red'
+      ? campaignBuff('defense') + (state.airdropBuffs.defense || 0)
+      : state.airdropBuffs.enemyArmor || 0) -
     (unit.team === 'red' ? 2 : 0)
   );
 }
@@ -658,7 +660,7 @@ function preview(cell) {
         damageByUnit.set(hit.unit, (damageByUnit.get(hit.unit) ?? 0) + hit.amount);
       const kills = [...damageByUnit].filter(([unit, dmg]) => dmg >= unit.hp).length;
       byId('aimText').textContent =
-        `${tactics[state.mode].name} · 影响 ${hits.length} 队` +
+        `${tactics[state.mode].name} · 影响 ${damageByUnit.size} 队` +
         (total ? ` · 共 −${total}` : ` · ${hits[0].label}`) +
         (kills ? ` · 击退 ${kills} 队` : '');
       byId('mapCoords').textContent = tacticSummary(hits);
@@ -692,6 +694,7 @@ function preview(cell) {
 }
 
 let legacySideOps = new URLSearchParams(location.search).has('legacySideOps');
+let levelStartCampaign = null;
 const state = {
   campaign: { rewards: [], modifiers: {} },
   sideMission: null,
@@ -814,12 +817,9 @@ function hideCommands() {
 byId('hideCommands').onclick = hideCommands;
 function startLevel(level) {
   if (byId('ending').open) byId('ending').close();
-  if (replay) {
-    cancelAnimationFrame(replay.frame);
-    replay = null;
-    byId('replayBar').hidden = true;
-  }
   state.outcome = null;
+  endReplay();
+  levelStartCampaign = JSON.parse(JSON.stringify(state.campaign));
   mapWrap.append(chapterBrief);
   hideCommands();
   if (strike) clearStrike();
@@ -828,6 +828,10 @@ function startLevel(level) {
   radio.announce('brief' + (level + 1), level);
   const base = seed === null ? crypto.getRandomValues(new Uint32Array(1))[0] : Number(seed);
   const map = LEVELS[level];
+  state.airdrop = null;
+  state.airdropCooldown = 0;
+  state.airdropBuffs = {};
+  cancelAnimationFrame(airdropFrame);
   Object.assign(state, {
     level,
     beacon: map.beacon,
@@ -837,6 +841,7 @@ function startLevel(level) {
     selected: 'vanguard',
     mode: 'move',
     controlled: false,
+    beaconReached: false,
     kills: 0,
     requiredKills: 0,
     outcome: null,
@@ -1065,7 +1070,7 @@ function syncZoomButtons() {
   const zoomedOut = portraitLayout.matches
     ? camera.spanY >= maxPortraitSpan()
     : camera.span === state.terrain.length;
-  byId('zoomIn').disabled = camera.span === 4;
+  byId('zoomIn').disabled = portraitLayout.matches || camera.span === 4;
   byId('zoomOut').disabled = zoomedOut;
   byId('overview').textContent = zoomedOut ? '局部' : '全图';
 }
@@ -1186,6 +1191,7 @@ function drawMap(forceMirror = false) {
       drawRange(unit, tactics[state.mode].range, state.mode);
   }
   if (state.hazard) drawHazard(size);
+  if (state.airdrop) drawAirdrops(size);
   if (replay) drawReplay(size);
   else {
     drawEnemyActions(size);
@@ -1422,9 +1428,10 @@ const signals = {
     '#83edff',
     'M6 3Q-2 11 6 20 M18 3Q26 11 18 20 M10 7Q6 11 10 16 M14 7Q18 11 14 16 M3 21L21 3',
   ],
+  airdrop: ['#ffd166', 'M12 2L4 8V16L12 22L20 16V8Z M4 8L12 14L20 8 M12 14V22'],
 };
 function drawEventMarkers(event, size) {
-  const [color, symbol] = signals[event.id];
+  const [color, symbol] = signals[event.id ?? 'airdrop'];
   const mark = new Path2D(symbol);
   ctx.save();
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -1465,6 +1472,70 @@ function drawEventMarkers(event, size) {
     ctx.restore();
   }
   ctx.restore();
+}
+// Airdrop pods descend on a beacon beam, then pulse until either side claims them.
+function drawAirdrops(size) {
+  const now = performance.now();
+  for (const drop of state.airdrop ? [state.airdrop] : []) {
+    const { x, y } = tileCenter(drop.x, drop.y, size);
+    const elapsed = now - drop.started;
+    const fall = Math.min(1, Math.max(0, elapsed / 1100));
+    const ease = 1 - Math.pow(1 - fall, 3);
+    const beam = 0.25 + 0.25 * Math.sin(now / 260);
+    const pulse = (now / 900) % 1;
+    ctx.save();
+    ctx.translate(x, y);
+    const beamGrad = ctx.createLinearGradient(0, -size * 3.4, 0, size * 0.42);
+    beamGrad.addColorStop(0, 'rgba(255, 209, 102, 0)');
+    beamGrad.addColorStop(0.55, `rgba(255, 209, 102, ${beam * 0.42})`);
+    beamGrad.addColorStop(1, 'rgba(255, 231, 168, 0.72)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.24, -size * 3.4);
+    ctx.lineTo(size * 0.24, -size * 3.4);
+    ctx.lineTo(size * 0.44, size * 0.36);
+    ctx.lineTo(-size * 0.44, size * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 226, 150, ${0.7 - pulse * 0.6})`;
+    ctx.lineWidth = Math.max(1.5, size * 0.045);
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.22, size * (0.3 + pulse * 0.42), size * (0.14 + pulse * 0.2), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    const dropY = -size * 2.7 * (1 - ease);
+    ctx.save();
+    ctx.translate(0, dropY);
+    const s = size * 0.3;
+    ctx.fillStyle = '#ffd166';
+    ctx.strokeStyle = '#4a2b08';
+    ctx.lineWidth = Math.max(1.5, size * 0.035);
+    ctx.beginPath();
+    ctx.roundRect(-s, -s * 0.85, s * 2, s * 1.7, s * 0.28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#5c3609';
+    ctx.fillRect(-s * 0.14, -s * 0.85, s * 0.28, s * 1.7);
+    ctx.fillRect(-s, -s * 0.14, s * 2, s * 0.28);
+    ctx.strokeStyle = 'rgba(255, 246, 214, 0.9)';
+    ctx.lineWidth = Math.max(1, size * 0.02);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.7, -s * 0.85 - size * 0.45);
+    ctx.lineTo(-s * 0.7, -s * 0.85);
+    ctx.moveTo(s * 0.7, -s * 0.85 - size * 0.45);
+    ctx.lineTo(s * 0.7, -s * 0.85);
+    ctx.stroke();
+    ctx.restore();
+    if (fall >= 1) {
+      ctx.font = `bold ${Math.max(10, size * 0.18)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = Math.max(2, size * 0.05);
+      ctx.strokeStyle = '#0a192c';
+      ctx.fillStyle = '#ffe8a3';
+      ctx.strokeText('空投', 0, size * 0.55);
+      ctx.fillText('空投', 0, size * 0.55);
+    }
+    ctx.restore();
+  }
 }
 const fault = new Path2D('M-42 -19L-22 -34L-1 -25L18 -39L43 -12L31 3L42 24L14 32L-5 19L-28 34L-41 11L-32 1Z');
 function drawHazard(size) {
@@ -1607,13 +1678,14 @@ function* routes(unit, limit = Infinity) {
           key = y * side + x;
         if (x < 0 || y < 0 || x >= side || y >= side || seen.has(key) || (!flying && occupied.has(key)))
           continue;
-        const cost = stepCost(unit, { x, y });
-        const steps =
-          cell.steps +
-          (i === 0 && cost > unit.move ? Math.max(unit.move, cost - (unit.savedMove || 0)) : cost);
+      const next = { x, y };
+      const cost = stepCost(unit, next) + Number(Boolean(onCollapse(next)));
+      const steps =
+        cell.steps +
+        (i === 0 && cost > unit.move ? Math.max(unit.move, cost - (unit.savedMove || 0)) : cost);
         // Every incoming edge to a tile has identical cost, except the discounted first step.
         seen.add(key);
-        if (steps <= limit) (buckets[steps * 2] ??= []).push({ x, y, steps, parent: cell });
+        if (steps <= limit) (buckets[steps * 2] ??= []).push({ ...next, steps, parent: cell });
       }
     }
   }
@@ -2245,6 +2317,7 @@ function handleMap(cell) {
   active.y = cell.y;
   active.energy -= cost;
   active.movedThisTurn = true;
+  collectAirdrop(active);
   if (state.sideMission) {
     const discovered = SideOps.enterCell(state, cell);
     if (discovered) log('发现可疑残骸：可执行探索。');
@@ -2260,11 +2333,15 @@ function handleMap(cell) {
   state.mode = 'select';
   showCommands();
   log(active.name + ' 抵达 ' + sector(cell) + '，精力 −' + cost + '。');
-  if (LEVELS[state.level].mission === 'capture' && !distance(cell, state.beacon)) {
-    if (!state.controlled) {
+  if (!distance(cell, state.beacon)) {
+    state.beaconReached = true;
+    if (LEVELS[state.level].mission === 'capture' && !state.controlled) {
       state.controlled = true;
       radio.cue('beacon', 'beacon', 3);
       log('已控制 ' + sector(state.beacon) + ' 信标。');
+      SideOps.checkTrigger(state, 'beacon');
+      SideOps.onEvent(state, 'beacon');
+    } else if (LEVELS[state.level].mission === 'defend') {
       SideOps.checkTrigger(state, 'beacon');
       SideOps.onEvent(state, 'beacon');
     }
@@ -2376,6 +2453,16 @@ function playStrike(attacker, target, healing, tactic = null) {
     shot.frame = requestAnimationFrame(frame);
   }
   frame(last);
+}
+let airdropFrame = 0;
+function animateAirdrop() {
+  cancelAnimationFrame(airdropFrame);
+  function tick() {
+    if (!state.airdrop) return;
+    drawMap();
+    airdropFrame = requestAnimationFrame(tick);
+  }
+  airdropFrame = requestAnimationFrame(tick);
 }
 function clearStrike() {
   cancelAnimationFrame(strike.frame);
@@ -2507,7 +2594,6 @@ function firingScore(enemy, cell, target, targets, focus) {
 // Keep searching through the movement budget for a better shot. If none exists,
 // follow the shortest open route to firing range, including detours around units.
 function planPursuit(enemy, targets, focus, followUp) {
-  const range = rangeOf(enemy);
   const flying = airborne(enemy);
   let best,
     bestScore = -Infinity;
@@ -2515,6 +2601,7 @@ function planPursuit(enemy, targets, focus, followUp) {
   for (const cell of routes(enemy)) {
     if (best && cell.steps > enemy.move) break;
     if (flying && cell.steps <= enemy.move) landings.push(cell);
+    const range = rangeOf(enemy, cell);
     for (const target of targets) {
       if (distance(cell, target) > range) continue;
       let score = firingScore(enemy, cell, target, targets, focus);
@@ -2532,12 +2619,12 @@ function planPursuit(enemy, targets, focus, followUp) {
   const { target, cell } = best;
   let end = cell;
   while (end.steps > enemy.move) end = end.parent;
-  if (end.parent && onCollapse(end) && distance(end, target) > range && enemy.hp <= collapseCost(enemy))
+  if (end.parent && onCollapse(end) && distance(end, target) > rangeOf(enemy, end) && enemy.hp <= collapseCost(enemy))
     end = end.parent;
   if (flying && end.steps && unitAt(end)) {
     end = landings.reduce((a, b) => (distance(a, target) <= distance(b, target) ? a : b));
   }
-  if (!end.steps && distance(enemy, target) > range) return;
+  if (!end.steps && distance(enemy, target) > rangeOf(enemy, end)) return;
   const path = [];
   for (let p = end; p; p = p.parent) if (!flying || p === end || !p.parent) path.push({ x: p.x, y: p.y });
   return { path: path.reverse(), target, mobility: end.steps };
@@ -2548,8 +2635,8 @@ function planPursuit(enemy, targets, focus, followUp) {
 function potentialFire(enemy, targets) {
   const shots = new Map();
   if (!enemy.ammo) return shots;
-  const range = rangeOf(enemy);
   for (const cell of routes(enemy, enemy.move)) {
+    const range = rangeOf(enemy, cell);
     for (const target of targets) {
       if (distance(cell, target) > range) continue;
       const damage = damageFrom(enemy, target, cell);
@@ -2607,6 +2694,7 @@ function enemyTurn() {
     const end = path[path.length - 1];
     enemy.x = end.x;
     enemy.y = end.y;
+    collectAirdrop(enemy);
     if (path.length > 1) moved++;
     const action = { actor: actorIndex, path, mobility: plan.mobility, flying: enemy.className === 'saucer' };
     let report = `${enemy.name} ${sector(path[0])}`;
@@ -2722,7 +2810,10 @@ function applyEvent(id) {
   }
   if (id === 'relief') {
     const cell = openCell([state.terrain.length - 2, state.terrain.length - 1]);
-    if (!cell) return ['我方增援', '增援区域已满，预备队暂缓抵达。', null, []];
+    if (!cell) {
+      state.events.push('relief');
+      return ['我方增援', '增援区域已满，预备队暂缓抵达。', null, []];
+    }
     const unit = {
       ...initialUnits[1],
       ...cell,
@@ -2783,6 +2874,124 @@ function applyEvent(id) {
       .map(({ x, y }) => ({ x, y })),
   ];
 }
+
+const AIRDROP_REWARDS = [
+  { id: 'reinforce', label: '援军', blue: '敌军空降' },
+  { id: 'attack', label: '攻击增益', blue: '敌军火力增幅' },
+  { id: 'defense', label: '防御增益', blue: '敌军装甲增幅' },
+  { id: 'supply', label: '补给', blue: '敌军补给' },
+];
+function spawnAirdrop() {
+  if (state.gameOver || state.airdrop || state.airdropCooldown > 0) return null;
+  const side = state.terrain.length;
+  const rows = Array.from({ length: side }, (_, i) => i);
+  const blocked = new Set(state.units.map((u) => `${u.x},${u.y}`));
+  if (state.hazard) blocked.add(`${state.hazard.x},${state.hazard.y}`);
+  blocked.add(`${state.beacon.x},${state.beacon.y}`);
+  const cells = [];
+  for (const y of rows) {
+    for (let x = 0; x < side; x++) {
+      if (!blocked.has(`${x},${y}`)) cells.push({ x, y });
+    }
+  }
+  if (!cells.length) return null;
+  const cell = cells[randomIndex(cells.length)];
+  const reward = AIRDROP_REWARDS[randomIndex(AIRDROP_REWARDS.length)];
+  const drop = { ...cell, reward: reward.id, started: performance.now() };
+  state.airdrop = drop;
+  state.airdropCooldown = 2;
+  state.activeEvent = {
+    id: 'airdrop',
+    title: '空投信号',
+    body: `${sector(cell)} 出现空投，先抵达的部队拾取奖励。`,
+    cell,
+    sites: [cell],
+  };
+  radio.cue('airdrop', 'aid', 2);
+  log('空投：' + sector(cell) + ' 出现补给舱，谁先抵达谁获得奖励。');
+  renderEvent();
+  window.battleFx?.impact(cell, 'tactic', 0, false);
+  animateAirdrop();
+  return drop;
+}
+function collectAirdrop(unit) {
+  const drop = state.airdrop;
+  if (!drop || !unit || unit.x !== drop.x || unit.y !== drop.y) return null;
+  state.airdrop = null;
+  state.airdropCooldown = 2;
+  cancelAnimationFrame(airdropFrame);
+  if (state.activeEvent?.id === 'airdrop') {
+    state.activeEvent = null;
+    renderEvent();
+  }
+  const reward = AIRDROP_REWARDS.find((r) => r.id === drop.reward);
+  const red = unit.team === 'red';
+  let body = '';
+  if (red) {
+    if (drop.reward === 'reinforce') {
+      const cell = openCell([state.terrain.length - 2, state.terrain.length - 1]);
+      if (cell) {
+        const reserve = {
+          ...initialUnits[1],
+          ...cell,
+          id: 'airdrop-reserve',
+          name: '空降援军',
+          team: 'red',
+          hp: initialUnits[1].maxHp,
+          acted: false,
+          movedThisTurn: false,
+          tactics: [...(initialUnits[1].tactics ?? [])],
+        };
+        state.units.push(reserve);
+        state.requiredKills += 1;
+        body = `${unit.name} 拾取空投，空降援军抵达 ${sector(cell)}。`;
+      } else {
+        state.orders += 2;
+        body = `${unit.name} 拾取空投，指令 +2。`;
+      }
+    } else if (drop.reward === 'attack') {
+      state.airdropBuffs.attack = (state.airdropBuffs.attack || 0) + 6;
+      body = `${unit.name} 拾取空投，本场我方攻击 +6。`;
+    } else if (drop.reward === 'defense') {
+      state.airdropBuffs.defense = (state.airdropBuffs.defense || 0) + 6;
+      body = `${unit.name} 拾取空投，本场我方防御 +6。`;
+    } else {
+      unit.ammo = unit.maxAmmo;
+      unit.energy = Math.min(unit.maxEnergy + 2, unit.energy + 3);
+      unit.hp = Math.min(unit.maxHp, unit.hp + 20);
+      body = `${unit.name} 拾取空投，弹药补满、精力 +3、完整度 +20。`;
+    }
+  } else {
+    if (drop.reward === 'reinforce') {
+      const cell = openCell([0, 1]);
+      if (cell) {
+        addAlien('突击体', [cell.x, cell.y]);
+        body = `${unit.name} 抢先拾取空投，敌军增援抵达 ${sector(cell)}。`;
+      } else {
+        state.airdropBuffs.enemyDamage = (state.airdropBuffs.enemyDamage || 0) + 4;
+        body = `${unit.name} 抢先拾取空投，敌军攻击 +4。`;
+      }
+    } else if (drop.reward === 'attack') {
+      state.airdropBuffs.enemyDamage = (state.airdropBuffs.enemyDamage || 0) + 5;
+      body = `${unit.name} 抢先拾取空投，本场敌军攻击 +5。`;
+    } else if (drop.reward === 'defense') {
+      state.airdropBuffs.enemyArmor = (state.airdropBuffs.enemyArmor || 0) + 5;
+      body = `${unit.name} 抢先拾取空投，本场敌军防御 +5。`;
+    } else {
+      unit.ammo = unit.maxAmmo;
+      unit.hp = Math.min(unit.maxHp, unit.hp + 20);
+      body = `${unit.name} 抢先拾取空投，敌军补给并恢复完整度。`;
+    }
+  }
+  radio.cue('airdrop', 'aid', 2);
+  log('空投拾取：' + body);
+  setReadout('空投拾取', body);
+  window.battleFx?.impact(drop, red ? 'heal' : 'damage');
+  renderAll();
+  return { unit: unit.id, team: unit.team, reward: drop.reward, body };
+}
+window.spawnAirdrop = spawnAirdrop;
+window.collectAirdrop = collectAirdrop;
 
 function triggerRandomEvent() {
   // Draw without replacement so reinforcements cannot keep extending a mission.
@@ -2874,6 +3083,8 @@ function endTurn(automatic = false) {
   SideOps.onEvent(state, 'turn');
   radio.cue('turn', automatic ? 'automatic' : shots ? 'contact' : actions.length ? null : 'turn');
   triggerRandomEvent();
+  if (!state.airdrop && state.airdropCooldown > 0) state.airdropCooldown--;
+  if (!state.airdrop && state.turn >= 3 && (state.kills >= 1 || state.turn >= 5)) spawnAirdrop();
   SideOps.fail(state);
   const summary = losses
     ? `我方阵亡 ${losses} 队 · 敌军开火 ${shots} 次`
@@ -2966,12 +3177,14 @@ function finishBattle(outcome) {
 }
 byId('replay').onclick = () => {
   byId('ending').close();
-  if (state.outcome === 'victory' && state.level + 1 < LEVELS.length) return nextLevel();
-  if (state.outcome === 'victory') {
+  const defeated = state.outcome === 'defeat';
+  if (!defeated && state.level + 1 < LEVELS.length) return nextLevel();
+  if (defeated) state.campaign = levelStartCampaign;
+  else {
     state.campaign = { rewards: [], modifiers: {}, activeSupport: [], pendingSupport: [] };
     saveProgress();
   }
-  startLevel(state.outcome === 'defeat' ? state.level : 0);
+  startLevel(defeated ? state.level : 0);
 };
 // Chromium can suppress the compatibility click after a touch drag. Only accept a tap that ends on the button.
 byId('replay').addEventListener(
@@ -3096,6 +3309,7 @@ canvas.addEventListener('pointerleave', (event) => {
 });
 canvas.addEventListener('pointerdown', (event) => {
   if (strike || event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
   activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (activePointers.size === 2) {
     cancelGesture();

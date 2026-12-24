@@ -125,13 +125,21 @@ const radio = (() => {
     }
   }
   function stop() {
-    if (current?.startsWith('brief')) autoHideBrief();
     pending = null;
     current = null;
     priority = 0;
     speaking = false;
     voice.pause();
     mix();
+  }
+  function finishVoice() {
+    const wasBrief = current?.startsWith('brief');
+    const next = pending;
+    stop();
+    // Chapter briefings hold the save / enter-battle buttons; only the ending
+    // epilogue auto-hides when its voice finishes.
+    if (wasBrief && brief.closest('#ending')) autoHideBrief();
+    if (next) say(next.id, next.rank, next.action);
   }
   // Never overlap voices or interrupt a chapter with routine combat chatter.
   function say(id, rank = 1, action = '') {
@@ -167,11 +175,7 @@ const radio = (() => {
     speaking = true;
     mix();
   };
-  voice.onended = () => {
-    const next = pending;
-    stop();
-    if (next) say(next.id, next.rank, next.action);
-  };
+  voice.onended = finishVoice;
   function activate() {
     if (!context && window.AudioContext) {
       context = new AudioContext();
@@ -318,6 +322,9 @@ const radio = (() => {
         break;
       case 'beacon':
         chord([440, 660, 880]);
+        break;
+      case 'airdrop':
+        chord([587, 740, 880, 1175], 0.09);
         break;
       case 'loss':
         chord([330, 247, 165], 0.18);
