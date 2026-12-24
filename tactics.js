@@ -115,7 +115,7 @@ const tactics = {
     interval: 2,
     range: 4,
     sound: 'cannon',
-    hint: '目标及相邻敌人各 −8；目标与相邻敌人下一轮防御 −16。',
+    hint: '目标受普攻 +8，相邻敌人各 −8；目标与相邻敌人下一轮防御 −16。',
   },
   mend: {
     name: '修复',
@@ -543,7 +543,11 @@ function drawTacticTargets(unit, id, size, cell) {
   for (const target of state.units) {
     const matched = plan?.filter((h) => h.unit === target) ?? [];
     const hit = matched.length
-      ? { ...matched[0], amount: matched.reduce((sum, h) => sum + h.amount, 0), label: `联动齐射 ×${matched.length}` }
+      ? {
+          ...matched[0],
+          amount: matched.reduce((sum, h) => sum + h.amount, 0),
+          label: matched.length > 1 ? `联动齐射 ×${matched.length}` : matched[0].label,
+        }
       : null;
     if (!hit && !tacticTarget(unit, id, target)) continue;
     const x = target.x * size,

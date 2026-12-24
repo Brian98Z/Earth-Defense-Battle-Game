@@ -413,11 +413,18 @@ const radio = (() => {
   document.addEventListener('visibilitychange', () => {
     fade();
     if (document.hidden) {
-      if (priority === 4) voice.pause();
-      else stop();
+      if (priority === 4) {
+        voice.pause();
+        clearTimeout(briefTimer);
+      } else stop();
       context?.suspend();
     } else if (enabled) {
       activate();
+      if (current?.startsWith('brief')) {
+        const remaining = voice.duration ? (voice.duration - voice.currentTime) * 1000 : 15000;
+        clearTimeout(briefTimer);
+        briefTimer = setTimeout(autoHideBrief, Math.max(1000, remaining));
+      }
       if (current && voice.paused) voice.play().catch(stop);
     }
   });

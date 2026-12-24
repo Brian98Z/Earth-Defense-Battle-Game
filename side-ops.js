@@ -286,11 +286,11 @@
       return mission.extractionPoint;
     return null;
   }
-  function complete(state) {
+  function complete(state, spawnSupport) {
     const mission = state.sideMission;
     mission.status = 'complete';
     if (mission.kind === 'op') mission.step = mission.steps.length;
-    return reward(state);
+    return reward(state, spawnSupport);
   }
   // Progress two-step ops on battlefield events (kill / turn / beacon).
   function onEvent(state, event) {
@@ -309,13 +309,15 @@
       if (event !== 'turn') return false;
       mission.holdTurn = (mission.holdTurn ?? 0) + (step.value ?? 1);
     } else if (step.kind === 'beacon') {
-      if (event !== 'beacon' || !state.controlled) return false;
+      // A beacon captured before the step becomes active already satisfies it.
+      if (event !== 'beacon' && !(event === 'explore' && state.controlled)) return false;
+      if (!state.controlled) return false;
       mission.holdTurn = step.value ?? 1;
     } else return false;
     if (mission.holdTurn < (step.value ?? 1)) return false;
     mission.step++;
     mission.holdTurn = null;
-    if (mission.step >= mission.steps.length) complete(state);
+    if (mission.step >= mission.steps.length) complete(state, window.spawnSupport);
     return true;
   }
   function explore(state, unit) {
@@ -325,8 +327,14 @@
     if (mission.kind === 'op') {
       mission.step++;
       if (mission.step >= mission.steps.length) {
-        const granted = complete(state);
+        const granted = complete(state, window.spawnSupport);
         return { kind: 'complete', complete: true, point, granted, reward: mission.reward };
+      }
+      const next = mission.steps[mission.step];
+      if (next?.kind === 'beacon' && state.controlled && onEvent(state, 'beacon')) {
+        if (mission.status === 'complete')
+          return { kind: 'complete', complete: true, point, granted: mission.rewarded, reward: mission.reward };
+        return { kind: 'search', point, step: mission.step, ambush: false };
       }
       return { kind: 'search', point, step: mission.step, ambush: false };
     }

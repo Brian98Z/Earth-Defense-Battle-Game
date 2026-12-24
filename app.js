@@ -653,7 +653,10 @@ function preview(cell) {
     if (tacticTarget(active, state.mode, occupant)) {
       const hits = tacticPlan(active, state.mode, occupant);
       const total = hits.reduce((sum, hit) => sum + hit.amount, 0);
-      const kills = hits.filter((hit) => hit.amount >= hit.unit.hp).length;
+      const damageByUnit = new Map();
+      for (const hit of hits)
+        damageByUnit.set(hit.unit, (damageByUnit.get(hit.unit) ?? 0) + hit.amount);
+      const kills = [...damageByUnit].filter(([unit, dmg]) => dmg >= unit.hp).length;
       byId('aimText').textContent =
         `${tactics[state.mode].name} · 影响 ${hits.length} 队` +
         (total ? ` · 共 −${total}` : ` · ${hits[0].label}`) +
@@ -735,8 +738,9 @@ function addAlien(name, [x, y]) {
 }
 // Side-mission rewards can call back into the game to place a reinforcement.
 // The template keeps the same unit model; only the explicit overrides change.
-function spawnSupport(spec, currentState) {
-  const spot = openCell([spec.y, ...(spec.fallbackRows ?? [])]) ?? openCell([]);
+function spawnSupport(spec, currentState, reserved = null) {
+  const spot =
+    openCell([spec.y, ...(spec.fallbackRows ?? [])], reserved) ?? openCell([], reserved);
   if (!spot) return null;
   const template = initialUnits[spec.template];
   const unit = {
@@ -756,9 +760,21 @@ function spawnSupport(spec, currentState) {
   unit.ammo = unit.maxAmmo;
   unit.energy = unit.maxEnergy;
   unit.fatigue = 0;
+  for (const [key, target] of [
+    ['maxHp', 'hp'],
+    ['maxEnergy', 'energy'],
+    ['maxAmmo', 'ammo'],
+  ]) {
+    const bonus = campaignBuff(key);
+    if (bonus) {
+      unit[key] += bonus;
+      unit[target] = unit[key];
+    }
+  }
   currentState.units.push(unit);
   return unit;
 }
+window.spawnSupport = spawnSupport;
 const commands = byId('unitCommands');
 let commandsTimer = 0;
 let commandsShown = true;
@@ -833,7 +849,13 @@ function startLevel(level) {
     eventSeed: (base + level * 997) >>> 0,
     events: [...map.events],
     logs: [],
-    units: map.allies.map(([x, y], i) => ({ ...initialUnits[i], hp: initialUnits[i].maxHp, x, y })),
+    units: map.allies.map(([x, y], i) => ({
+      ...initialUnits[i],
+      tactics: [...(initialUnits[i].tactics ?? [])],
+      hp: initialUnits[i].maxHp,
+      x,
+      y,
+    })),
     sideMission: SideOps.create(level, { campaign: !legacySideOps }),
   });
   state.units.forEach((unit) => {
@@ -855,15 +877,16 @@ function startLevel(level) {
       if (sideOpsRewardTactics().includes(id) && !unit.tactics.includes(id)) unit.tactics.push(id);
     }
   });
+  const enemySpawns = new Set(map.enemies.map(([x, y]) => `${x},${y}`));
   // One baseline reinforcement each chapter keeps a no-side-op run playable.
   spawnSupport({
     id: 'militia-scout', template: 0, name: '民兵侦察组',
     x: 2, y: 7, fallbackRows: [6, 7],
     overrides: { damage: 28, maxHp: 90, move: 4 },
     tactics: ['rush', 'mark'],
-  }, state);
+  }, state, enemySpawns);
   for (const spec of (state.campaign?.activeSupport ?? []).slice(0, SideOps.SUPPORT_CAPS[level] ?? 0))
-    spawnSupport(spec, state);
+    spawnSupport(spec, state, enemySpawns);
   state.orders = ordersPerTurn();
   map.enemyTypes.forEach((type, i) => addAlien(type, map.enemies[i]));
   cancelGesture();
@@ -978,12 +1001,18 @@ const portraitLayout = matchMedia('(max-width: 600px) and (orientation: portrait
 function portraitRows() {
   return state.terrain.length;
 }
-// Square cells are sized to fill the viewport height, so the visible row count
-// can never exceed the map's row count without leaving blank space.
+// Square cells are sized to fill the viewport height; portrait width sets the
+// minimum rows needed to fit all columns on screen.
 function maxPortraitSpan() {
-  return state.terrain.length;
+  const rect = canvas.getBoundingClientRect();
+  return rect.height
+    ? Math.max(3, Math.min(state.terrain.length, Math.ceil((rect.height * state.terrain[0].length) / rect.width)))
+    : state.terrain.length;
 }
 const MIN_PORTRAIT_ROWS = 8;
+function minPortraitSpan() {
+  return Math.min(maxPortraitSpan(), MIN_PORTRAIT_ROWS);
+}
 function viewSpans() {
   const edge = state.terrain.length;
   if (!portraitLayout.matches) return { sx: camera.span, sy: camera.span };
@@ -1003,7 +1032,9 @@ function normalSpan() {
   return Math.min(state.terrain.length, wideScreen.matches ? 12 : 8);
 }
 function onViewChange() {
+  document.body.classList.toggle('portrait-layout', portraitLayout.matches);
   endReplay();
+  resizeCanvas();
 }
 wideScreen.onchange = onViewChange;
 portraitLayout.onchange = onViewChange;
@@ -1832,6 +1863,7 @@ function canRecover(unit) {
 }
 function hasAction(unit) {
   if (unit.team !== 'red' || unit.acted || state.gameOver) return false;
+  if (SideOps.canExplore(state, unit)) return true;
   // Resting after movement is optional; it must not keep a finished turn open.
   if (!unit.movedThisTurn && (canRecover(unit) || canMove(unit))) return true;
   if (hasTactic(unit)) return true;
@@ -2649,13 +2681,14 @@ function randomIndex(length) {
   state.eventSeed = (Math.imul(1664525, state.eventSeed) + 1013904223) >>> 0;
   return Math.floor((state.eventSeed / 4294967296) * length);
 }
-function openCell(rows) {
+function openCell(rows, reserved = null) {
   const options = [];
   for (const y of rows) {
     if (y < 0 || y >= state.terrain[0].length) continue;
     for (let x = 0; x < state.terrain.length; x++) {
       if (
         !unitAt({ x, y }) &&
+        !(reserved && reserved.has(`${x},${y}`)) &&
         distance({ x, y }, state.beacon) &&
         (!state.hazard || distance({ x, y }, state.hazard))
       )
@@ -2760,6 +2793,7 @@ function triggerRandomEvent() {
   state.activeEvent = { id, title, body, cell, sites };
   radio.cue('alert', id, 2);
   log(title + '：' + body);
+  if (state.kills >= state.requiredKills) checkOutcome();
 }
 function showCollapseHit() {
   if (!state.collapseHit || state.collapseHit.start) return;
@@ -2933,6 +2967,10 @@ function finishBattle(outcome) {
 byId('replay').onclick = () => {
   byId('ending').close();
   if (state.outcome === 'victory' && state.level + 1 < LEVELS.length) return nextLevel();
+  if (state.outcome === 'victory') {
+    state.campaign = { rewards: [], modifiers: {}, activeSupport: [], pendingSupport: [] };
+    saveProgress();
+  }
   startLevel(state.outcome === 'defeat' ? state.level : 0);
 };
 // Chromium can suppress the compatibility click after a touch drag. Only accept a tap that ends on the button.
@@ -3016,8 +3054,19 @@ function loadProgress() {
 }
 const briefSaveButton = byId('briefSaveButton');
 briefSaveButton.onclick = () => {
+  const before = (() => {
+    try {
+      return localStorage.getItem(SAVE_KEY);
+    } catch {
+      return null;
+    }
+  })();
   saveProgress();
-  briefSaveButton.textContent = `已保存第 ${state.level + 1} 章`;
+  try {
+    if (localStorage.getItem(SAVE_KEY) !== before) briefSaveButton.textContent = `已保存第 ${state.level + 1} 章`;
+  } catch {
+    // Storage blocked; saveProgress already reported the failure.
+  }
 };
 byId('briefDismiss').onclick = () => {
   chapterBrief.hidden = true;
@@ -3103,8 +3152,9 @@ canvas.addEventListener('pointermove', (event) => {
   if (pinchStart && activePointers.size === 2) {
     const [a, b] = [...activePointers.values()];
     const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-    const next = Math.max(state.terrain.length, Math.min(maxPortraitSpan(),
-      Math.round(pinchStart.spanY * pinchStart.dist / dist)));
+    const next = Math.max(minPortraitSpan(), Math.min(maxPortraitSpan(),
+      Math.round((pinchStart.spanY * pinchStart.dist) / dist)));
+    const fullSpan = Math.max(state.terrain.length, maxPortraitSpan());
     if (next !== camera.spanY) {
       camera.spanY = next;
       panTo(camera.x, camera.y);
@@ -3204,11 +3254,13 @@ byId('mapZoom').onclick = (event) => {
   if (portraitLayout.matches) {
     // Portrait zoom changes the virtual row count: fewer pixels per cell shows
     // more of the map. Zooming in is intentionally unavailable.
+    const fullSpan = Math.max(state.terrain.length, maxPortraitSpan());
     if (event.target.id === 'zoomOut')
-      camera.spanY = Math.min(maxPortraitSpan(), camera.spanY + 2);
-    else if (event.target.id === 'overview')
-      camera.spanY = camera.spanY >= maxPortraitSpan() ? full : maxPortraitSpan();
-    else return;
+      camera.spanY = Math.min(fullSpan, camera.spanY + 2);
+    else if (event.target.id === 'overview') {
+      const local = minPortraitSpan();
+      camera.spanY = camera.spanY >= fullSpan - 0.5 ? local : fullSpan;
+    }
     panTo(camera.x, camera.y);
     syncSideMissionMarkers();
     drawMap();
@@ -3234,17 +3286,18 @@ const shortcuts = {
   ' ': 'endTurnButton',
 };
 window.addEventListener('keydown', (event) => {
-  if (battleLog.open) return;
+  if (battleLog.open || missionInfo.open || (!chapterBrief.closest('#ending') && !chapterBrief.hidden)) return;
   if (event.key === 'Escape') {
     hideCommands();
     drawMap();
     return;
   }
-  if (event.key === ' ' && event.target.closest('#tacticMenu,#cancelAim,#replaySpeed')) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (event.key === ' ' && target?.closest('#tacticMenu,#cancelAim,#replaySpeed')) return;
   if (
     strike ||
     byId('ending').open ||
-    event.target.closest('#soundMenu') ||
+    target?.closest('#soundMenu') ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey
@@ -3356,7 +3409,10 @@ const missionInfoBody = byId('missionInfoBody');
 missionInfoBody.append(document.querySelector('.intel-panel .mission-section'));
 const missionCardBody = byId('missionCardBody');
 missionCardBody.append(document.querySelector('.battlefield-head'));
-missionHud.ontoggle = drawMiniMap;
+missionHud.ontoggle = () => {
+  miniMapToggle.setAttribute('aria-expanded', String(missionHud.open));
+  drawMiniMap();
+};
 missionCardBody.append(byId('navigation'));
 if (mapWrap && mapCommands) mapWrap.append(mapCommands);
 mapCommands?.addEventListener('keydown', (event) => {
