@@ -25,7 +25,7 @@ const tactics = {
     interval: 2,
     range: 1,
     sound: 'cannon',
-    hint: '普攻 +14，推后一格并定身一轮；撞墙或撞人再加 26。',
+    hint: '普攻 +14，推后一格并定身一轮；撞墙或撞人再加 40。',
   },
   pierce: {
     name: '贯穿',
@@ -184,7 +184,7 @@ function salvoVolleys(unit, id, target) {
         u.energy >= u.attackCost &&
         distance(u, target) <= tactics[id].range,
     )
-    .sort((a, b) => distance(a, target) - distance(b, target) || a.id - b.id)
+    .sort((a, b) => distance(a, target) - distance(b, target) || String(a.id).localeCompare(String(b.id)))
     .slice(0, 4);
 }
 function tacticLock(unit, id) {
@@ -298,7 +298,9 @@ function tacticPlan(unit, id, target) {
   } else if (id === 'mend') {
     for (const u of state.units.filter(nearby)) if (u.hp < u.maxHp) add(u, 0, '复+30');
   } else if (id === 'battery') {
-    for (const u of state.units.filter(nearby)) add(u, 0, '能+2');
+    for (const u of state.units.filter(nearby)) {
+      if (u.energy < u.maxEnergy + 2) add(u, 0, '能+2');
+    }
   } else if (id === 'relay') add(target, 0, '再行动');
   else {
     for (const u of state.units.filter(nearby)) {
@@ -343,7 +345,10 @@ function useTactic(unit, id, target) {
     return;
   }
   const hits = tacticPlan(unit, id, target);
-  const volleys = id === 'salvo' ? salvoVolleys(unit, id, target) : null;
+  const volleys =
+    id === 'salvo'
+      ? salvoVolleys(unit, id, target).filter((shooter) => hits.some((h) => h.attacker === shooter))
+      : null;
   if (volleys) {
     for (const shooter of volleys) {
       shooter.acted = true;
@@ -525,7 +530,8 @@ function drawTacticTargets(unit, id, size, cell) {
     ctx.strokeStyle = '#ffd280';
     ctx.lineWidth = 3;
     const goal = tileCenter(cell.x, cell.y, size);
-    for (const shooter of salvoVolleys(unit, id, focus)) {
+    const shooters = [...new Set(plan.filter((h) => h.amount > 0).map((h) => h.attacker))];
+    for (const shooter of shooters) {
       const origin = tileCenter(shooter.x, shooter.y, size);
       ctx.beginPath();
       ctx.moveTo(origin.x, origin.y);

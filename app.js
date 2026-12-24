@@ -920,7 +920,11 @@ function startLevel(level) {
   }
 }
 function nextLevel() {
-  if (state.outcome === 'victory' && state.level + 1 < LEVELS.length) startLevel(state.level + 1);
+  if (state.outcome === 'victory' && state.level + 1 < LEVELS.length) {
+    saveProgress();
+    startLevel(state.level + 1);
+    saveProgress();
+  }
 }
 function selectedUnit() {
   return state.units.find((unit) => unit.id === state.selected);
@@ -2139,7 +2143,7 @@ function chooseMode(mode) {
 }
 function handleMap(cell) {
   if (state.gameOver) return;
-  endReplay();
+  if (replay) return endReplay();
   state.enemyActions = [];
   const target = unitAt(cell),
     active = selectedUnit();
@@ -2593,6 +2597,7 @@ function enemyTurn() {
         targets.splice(targets.indexOf(target), 1);
         state.units.splice(state.units.indexOf(target), 1);
         state.fallen.push(target);
+        if (SideOps.onLoss(state, target)) log('情报载体失联，残骸需重新搜索。');
         report += '，在 ' + sector(target) + ' 阵亡';
       }
     }
@@ -2617,6 +2622,7 @@ function enemyTurn() {
   return { actions, actors, moved, shots, reloaded, losses: state.fallen.length - previousLosses };
 }
 function recover() {
+  if (replay) return endReplay();
   hideCommands();
   const unit = selectedUnit();
   if (!canRecover(unit)) return;
@@ -2656,7 +2662,7 @@ function openCell(rows) {
         options.push({ x, y });
     }
   }
-  return options[randomIndex(options.length)];
+  return options.length ? options[randomIndex(options.length)] : null;
 }
 function applyEvent(id) {
   if (id === 'supply') {
@@ -2670,28 +2676,49 @@ function applyEvent(id) {
   }
   if (id === 'scout' || id === 'surge') {
     const sites = [];
-    const drops = reinforcementTypes().map((name) => {
+    const drops = [];
+    for (const name of reinforcementTypes()) {
       const cell = openCell([0, 1]);
+      if (!cell) continue;
       sites.push(cell);
       addAlien(name, [cell.x, cell.y]);
-      return name + ' ' + sector(cell);
-    });
+      drops.push(name + ' ' + sector(cell));
+    }
+    if (!drops.length) return ['轨道增援', '空降区域已满，增援取消。', null, []];
     return ['轨道增援', drops.join('、') + ' 空降，准备迎击。', sites[0], sites];
   }
   if (id === 'relief') {
     const cell = openCell([state.terrain.length - 2, state.terrain.length - 1]);
-    state.units.push({
+    if (!cell) return ['我方增援', '增援区域已满，预备队暂缓抵达。', null, []];
+    const unit = {
       ...initialUnits[1],
       ...cell,
       id: 'reserve',
       name: '机动预备队',
       role: '地球守卫军 · 远程增援',
-    });
+    };
+    for (const [key, target] of [
+      ['maxHp', 'hp'],
+      ['maxEnergy', 'energy'],
+      ['maxAmmo', 'ammo'],
+    ]) {
+      const bonus = campaignBuff(key);
+      if (bonus) {
+        unit[key] += bonus;
+        unit[target] = unit[key];
+      }
+    }
+    for (const id of ['mark', 'mend', 'overwatch', 'battery', 'lock']) {
+      if (sideOpsRewardTactics().includes(id) && !unit.tactics.includes(id)) unit.tactics.push(id);
+    }
+    state.units.push(unit);
     return ['我方增援', '预备队抵达 ' + sector(cell) + '，本回合即可行动。', cell];
   }
   if (id === 'terrain') {
     const middle = Math.floor(state.terrain.length / 2);
-    state.hazard = openCell([middle - 1, middle, middle + 1]);
+    const hazard = openCell([middle - 1, middle, middle + 1]);
+    if (!hazard) return ['局部坍塌', '坍塌区域无可用地格，地貌保持稳定。', null, []];
+    state.hazard = hazard;
     return [
       '局部坍塌',
       sector(state.hazard) + ' 进入额外消耗 1 精力。敌我驻留至本方回合末，损失最大血量的 30%。',
@@ -2762,6 +2789,7 @@ function resolveCollapse(team) {
     checkOutcome();
   } else {
     state.fallen.push(unit);
+    if (SideOps.onLoss(state, unit)) log('情报载体失联，残骸需重新搜索。');
     if (unit.id === state.selected) {
       const next = redUnits()[0];
       state.selected = next?.id ?? null;
@@ -2770,6 +2798,7 @@ function resolveCollapse(team) {
   }
 }
 function endTurn(automatic = false) {
+  if (replay) return endReplay();
   hideCommands();
   const active = selectedUnit();
   if (active && !automatic) radio.sound('turn');
@@ -2896,7 +2925,7 @@ function finishBattle(outcome) {
   dialog.classList.toggle('defeat', defeated);
   dialog.querySelector('.ending-mark').setAttribute('d', defeated ? 'M19 19 45 45M45 19 19 45' : 'M19 32 28 41 46 23');
   dialog.querySelector('.ending-signal').after(chapterBrief);
-  chapterBrief.hidden = false;
+  chapterBrief.hidden = true;
   byId('epilogue').hidden = defeated || !final;
   byId('replay').textContent = defeated ? '重试本章' : final ? '重新开始战役' : '下一关';
   dialog.showModal();
@@ -2928,15 +2957,21 @@ byId('attackButton').onclick = () => {
   radio.unitCue(selectedUnit(), 'select', 'aim');
   chooseMode('attack');
 };
-byId('tacticButton').onclick = openTactics;
+byId('tacticButton').onclick = () => {
+  if (replay) return endReplay();
+  openTactics();
+};
 byId('cancelAim').onclick = () => {
   hideCommands();
   selectUnit(selectedUnit());
   showCommands();
 };
 byId('recoverButton').onclick = recover;
-byId('exploreButton').onclick = exploreSideMission;
-byId('endTurnButton').onclick = () => endTurn();
+byId('exploreButton').onclick = () => {
+  if (replay) return endReplay();
+  exploreSideMission();
+};
+byId('endTurnButton').onclick = () => (replay ? endReplay() : endTurn());
 byId('resetButton').onclick = () => startLevel(state.level);
 // Persist the current chapter and campaign rewards so a restart resumes here.
 const SAVE_KEY = 'earthGuardian.save.v1';
@@ -2963,7 +2998,17 @@ function loadProgress() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    if (Number.isInteger(data.level) && data.level >= 0 && data.level < LEVELS.length) return data;
+    if (!Number.isInteger(data.level) || data.level < 0 || data.level >= LEVELS.length) return null;
+    const campaign = data.campaign;
+    if (!campaign || typeof campaign !== 'object') return { level: data.level, campaign: {} };
+    return {
+      level: data.level,
+      campaign: {
+        ...campaign,
+        rewards: Array.isArray(campaign.rewards) ? campaign.rewards : [],
+        modifiers: campaign.modifiers && typeof campaign.modifiers === 'object' ? campaign.modifiers : {},
+      },
+    };
   } catch {
     // Ignore corrupt or unavailable storage.
   }

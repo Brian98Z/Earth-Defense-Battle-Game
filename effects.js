@@ -567,7 +567,7 @@ function drawWeaponFx(ctx, size, from, to, kind, t, fade, destroyed) {
   };
   const move = (path) => {
     if (!path?.length) return;
-    const record = create('move', { path }, 520);
+    const record = create('move', { path }, 620);
     const points = path.map((cell) => {
       const p = point(cell);
       return `${p.x.toFixed(3)},${p.y.toFixed(3)}`;

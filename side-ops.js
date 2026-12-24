@@ -360,7 +360,8 @@
     state.campaign.rewards.push(mission.rewardId);
     const spec = mission.reward ?? {};
     for (const [key, value] of Object.entries(spec.modifiers ?? {})) {
-      state.campaign.modifiers[key] = (state.campaign.modifiers[key] || 0) + value;
+      state.campaign.modifiers[key] =
+        typeof value === 'boolean' ? value : (state.campaign.modifiers[key] || 0) + value;
     }
     for (const unit of state.units) {
       if (unit.team !== 'red') continue;
@@ -386,6 +387,13 @@
     if (!mission || mission.status !== 'active' || mission.deadlineTurn == null) return false;
     if (state.turn <= mission.deadlineTurn) return false;
     mission.status = 'failed';
+    return true;
+  }
+  function onLoss(state, unit) {
+    if (!unit?.sideCarrier || state.sideMission?.status !== 'active') return false;
+    state.sideMission.searched = [];
+    state.sideMission.extraction = false;
+    for (const u of state.units) u.sideCarrier = false;
     return true;
   }
   function canExplore(state, unit) {
@@ -431,6 +439,7 @@
     explore,
     fail,
     onEvent,
+    onLoss,
     progress,
     reward,
     takeSupport,

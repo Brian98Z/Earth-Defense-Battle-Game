@@ -103,9 +103,9 @@ const radio = (() => {
     retryBrief = false;
   }
   function autoHideBrief() {
-    // On the battlefield the brief carries the save button; keep it until dismissed.
-    if (!brief.closest('#ending')) return;
-    hideBrief();
+    clearTimeout(briefTimer);
+    brief.hidden = true;
+    retryBrief = false;
   }
   function showBrief(id) {
     hideBrief();
@@ -348,6 +348,17 @@ const radio = (() => {
     else if (activeTrack === el('finaleMusic')) sound('victory');
     else sound('scene');
     say(id, 4);
+    if (!id.startsWith('brief')) {
+      briefTimer = setTimeout(autoHideBrief, 15000);
+      if (enabled && !voice.muted && !document.hidden) {
+        voice.onloadedmetadata = () => {
+          voice.onloadedmetadata = null;
+          clearTimeout(briefTimer);
+          briefTimer = setTimeout(autoHideBrief, Math.max(1000, voice.duration * 1000));
+        };
+        if (voice.readyState >= 1) voice.onloadedmetadata();
+      }
+    }
   }
   function unitCue(unit, action, effect) {
     sound(effect);
